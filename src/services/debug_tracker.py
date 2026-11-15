@@ -77,11 +77,17 @@ class DebugTracker:
         if not sc_dir.exists():
             return 0
         try:
-            files = sorted(
-                [p for p in sc_dir.glob("*.png") if p.is_file()],
-                key=lambda p: p.stat().st_mtime,
-                reverse=True,
-            )
+            # Stat inside a narrow OSError guard so concurrent pruning by another
+            # process does not raise FileNotFoundError mid-sort and abort cleanup.
+            timed_files = []
+            for p in sc_dir.glob("*.png"):
+                try:
+                    if p.is_file():
+                        timed_files.append((p.stat().st_mtime, p))
+                except OSError:
+                    continue
+            timed_files.sort(key=lambda item: item[0], reverse=True)
+            files = [item[1] for item in timed_files]
             if len(files) <= keep_limit:
                 return 0
             pruned_count = 0

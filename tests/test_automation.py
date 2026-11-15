@@ -1188,6 +1188,51 @@ class TestAutomationAct(unittest.TestCase):
             self.assertIn("champ select action not yet open to modifications", mock_debug.call_args[0][1])
 
 
+class TestReadyCheck500AndPhaseGuard(unittest.TestCase):
+    def test_act_handles_ready_check_accept_500_without_error(self):
+        """Concluded ready check HTTP 500 must debug-log and avoid error escalation."""
+        engine = _engine()
+        mock_resp = MagicMock()
+        mock_resp.status_code = 500
+        mock_resp.text = '{"errorCode":"RPC_ERROR","message":"Failed to accept team builder ready check"}'
+        engine.lcu.request.return_value = mock_resp
+
+        with patch("services.automation.Logger") as mock_logger:
+            success = engine._act(
+                "POST",
+                "/lol-matchmaking/v1/ready-check/accept",
+                what="Accepted the ready check",
+            )
+
+        self.assertFalse(success)
+        mock_logger.error.assert_not_called()
+        mock_logger.debug.assert_called()
+
+    def test_do_accept_aborts_if_phase_exited_ready_check_or_timer_cleared(self):
+        """Accept timer callback must abort if phase already moved to ChampSelect or timer was cleared."""
+        for scenario in ("phase_changed", "timer_cleared"):
+            engine = _engine()
+            engine.running = True
+            engine.paused = False
+            engine.last_phase = "ReadyCheck"
+            engine.config.get.side_effect = lambda k, d=None: {
+                "auto_accept": True,
+                "accept_delay": 1.0,
+            }.get(k, d)
+
+            with patch("services.automation.threading.Timer") as mock_timer_cls:
+                engine._handle_ready_check("ReadyCheck")
+                accept_cb = mock_timer_cls.call_args[0][1]
+
+            if scenario == "phase_changed":
+                engine.last_phase = "ChampSelect"
+            else:
+                engine._handle_ready_check("ChampSelect")
+
+            accept_cb()
+            engine.lcu.request.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()
 

@@ -186,6 +186,51 @@ class TestDebugTracker(unittest.TestCase):
         self.assertTrue(p.exists())
 
 
+class TestDebugTrackerPruneTOCTOU(unittest.TestCase):
+    def test_prune_old_screenshots_handles_vanished_file_toctou(self):
+        """prune_old_screenshots skips files removed between is_file() and stat()."""
+        from pathlib import Path
+        import os
+
+        temp_dir = tempfile.mkdtemp()
+        DebugTracker._instance = None
+        try:
+            tracker = DebugTracker({"debug_mode": False})
+            sc_dir = Path(temp_dir) / "debug_screenshots"
+            sc_dir.mkdir(parents=True, exist_ok=True)
+            files = []
+            for idx, name in enumerate(("a.png", "b.png", "c.png", "d.png")):
+                p = sc_dir / name
+                p.write_bytes(b"png")
+                mtime = 1000 + idx * 10
+                os.utime(p, (mtime, mtime))
+                files.append(p)
+
+            orig_stat = Path.stat
+            a_calls = {"n": 0}
+
+            def racing_stat(self_path, *args, **kwargs):
+                if self_path.name == "a.png":
+                    a_calls["n"] += 1
+                    if a_calls["n"] >= 2:
+                        raise FileNotFoundError(f"simulated vanish: {self_path}")
+                return orig_stat(self_path, *args, **kwargs)
+
+            with (
+                patch.object(tracker, "get_screenshots_dir", return_value=str(sc_dir)),
+                patch.object(Path, "stat", autospec=True, side_effect=racing_stat),
+            ):
+                pruned = tracker.prune_old_screenshots(max_keep=1)
+
+            self.assertEqual(pruned, 2)
+            self.assertTrue((sc_dir / "d.png").exists())
+            self.assertFalse((sc_dir / "b.png").exists())
+            self.assertFalse((sc_dir / "c.png").exists())
+        finally:
+            DebugTracker._instance = None
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()
 

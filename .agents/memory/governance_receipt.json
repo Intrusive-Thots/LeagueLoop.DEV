@@ -1,13 +1,13 @@
 {
-  "receipt_id": "gov-8817726340fdc3f5",
-  "digest": "8817726340fdc3f5a8d47374538bbda015c888d6d31c1dc77ead45469a5c69d2",
-  "evaluated_at": "2026-11-09T15:37:51.932253+00:00",
-  "expires_at": "2026-11-10T15:37:51.932253+00:00",
+  "receipt_id": "gov-1be671acc309e622",
+  "digest": "1be671acc309e622a9a7076956a3ede924ae8b278b24f4a4171812017772c7a3",
+  "evaluated_at": "2026-11-15T21:19:02.833785+00:00",
+  "expires_at": "2026-11-16T21:19:02.833785+00:00",
   "lease_ttl_seconds": 86400.0,
   "status": "PASS",
   "fail_closed": false,
   "total_invariants": 13,
-  "passed_invariants": 13,
+  "passed_invariants": 12,
   "violations_count": 0,
   "violations": [],
   "subsystem_verdicts": {
@@ -17,7 +17,7 @@
     "completion_contract": "PASS",
     "crashes": "PASS",
     "debug_stream": "PASS",
-    "errors": "PASS",
+    "errors": "ERROR",
     "network_stability": "PASS",
     "saved_sessions": "PASS",
     "screenshots": "PASS",
@@ -25,5 +25,7 @@
     "storage": "PASS",
     "warnings": "PASS"
   },
-  "remediations": {}
+  "remediations": {
+    "errors": "Investigate and resolve tracebacks in %LOCALAPPDATA%\\LeagueLoop\\logs\\error.log"
+  }
 }

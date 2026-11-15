@@ -613,12 +613,17 @@ class AutomationEngine:
         base_delay = self.config.get("accept_delay", 2.0)
         delay = base_delay + random.uniform(0.0, 1.5) if base_delay > 0 else 0.0
         self.ready_check_delay = delay
-        
+        entry_phase = self.last_phase
+        accept_timer = None
+
         def _do_accept():
-            # The timer fires seconds later. Emergency stop, pause, or the
-            # switch being turned off in the meantime all used to be ignored,
-            # so "stop" during the accept delay still accepted the match.
+            # The timer fires seconds later. Emergency stop, pause, phase exit,
+            # timer cancellation, or auto-accept disablement must abort cleanly.
             if not self.running or self.paused:
+                return
+            if accept_timer is not None and self._accept_timer is not accept_timer:
+                return
+            if self.last_phase not in (entry_phase, "ReadyCheck"):
                 return
             if not self.config.get("auto_accept"):
                 return
@@ -628,10 +633,11 @@ class AutomationEngine:
                 return
             self.ready_check_accepted = True
             self._log("Ready Check Accepted!")
-            
-        self._accept_timer = threading.Timer(delay, _do_accept)
-        self._accept_timer.daemon = True
-        self._accept_timer.start()
+
+        accept_timer = threading.Timer(delay, _do_accept)
+        accept_timer.daemon = True
+        self._accept_timer = accept_timer
+        accept_timer.start()
 
     # ------------------------------------------------------------ actions
     def _act(self, method, endpoint, data=None, *, what="", **detail):
@@ -670,8 +676,8 @@ class AutomationEngine:
                 body = (resp.text or "")[:200]
             except Exception as exc:
                 Logger.debug("Automation", "_act suppressed an error", exc=exc)
-            if endpoint == "/lol-matchmaking/v1/ready-check/accept" and code == 404:
-                Logger.debug("Automation", f"{label} - queue was already aborted or concluded (HTTP 404)")
+            if endpoint == "/lol-matchmaking/v1/ready-check/accept" and code in (404, 500):
+                Logger.debug("Automation", f"{label} - queue was already aborted or concluded (HTTP {code})")
                 return False
             if "bench/swap" in endpoint and code == 500:
                 Logger.info("Automation", f"{label} - bench champion no longer available (HTTP 500)")

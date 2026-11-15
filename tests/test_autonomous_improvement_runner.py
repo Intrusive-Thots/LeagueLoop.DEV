@@ -1880,6 +1880,28 @@ class TestAutonomousImprovementRunner(unittest.TestCase):
         self.assertEqual(len(res["remediations_applied"]), 2)
         mock_prune.assert_called_once()
 
+    @patch("tools.leagueloop_diagnostics.get_leagueloop_paths")
+    @patch("tools.leagueloop_diagnostics.prune_storage")
+    def test_execute_governance_remediations_passes_base_path_and_nested_counts(self, mock_prune, mock_paths):
+        from pathlib import Path
+        mock_base = Path("C:/tmp/fake_leagueloop_base")
+        mock_paths.return_value = {"base": mock_base}
+        mock_prune.return_value = {
+            "total_freed_mb": 42.25,
+            "logs_pruned": {"count": 1, "bytes": 1024, "mb": 0.0, "files": []},
+            "screenshots_pruned": {"count": 60, "bytes": 44300000, "mb": 42.25, "files": []},
+        }
+        gov_results = {
+            "invariants": {
+                "storage": {"passed": False, "status": "WARN"},
+            }
+        }
+        res = execute_governance_remediations(gov_results, dry_run=False)
+        self.assertEqual(res["status"], "APPLIED")
+        self.assertEqual(res["freed_mb"], 42.25)
+        self.assertEqual(mock_prune.call_args.args[0], mock_base)
+        self.assertIn("removed 60 screenshots, 1 rotated logs", res["remediations_applied"][0])
+
     @patch("tools.autonomous_improvement_runner.run_loop")
     def test_main_cli_fail_closed_success(self, mock_run_loop):
         from tools.autonomous_improvement_runner import main

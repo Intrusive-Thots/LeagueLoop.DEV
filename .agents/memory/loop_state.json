@@ -1,43 +1,43 @@
 {
-  "run_number": 305,
-  "last_run": "2026-11-09T15:37:51.933261+00:00",
+  "run_number": 306,
+  "last_run": "2026-11-15T21:19:02.833785+00:00",
   "test_baseline": {
-    "passed": 1340,
+    "passed": 1345,
     "failed": 0,
     "skipped": 0,
     "warnings": 0,
-    "last_targeted_passed": 1340,
+    "last_targeted_passed": 0,
     "errors": 0
   },
   "index_baseline": {
     "total_files": 213,
-    "total_py_lines": 68065,
+    "total_py_lines": 68474,
     "breakdown": {
       "src": {
         "files": 106,
-        "lines": 36855
+        "lines": 36870
       },
       "tests": {
         "files": 96,
-        "lines": 24522
+        "lines": 24655
       },
       "tools": {
         "files": 11,
-        "lines": 6688
+        "lines": 6949
       }
     },
-    "test_to_code_ratio": 0.665
+    "test_to_code_ratio": 0.669
   },
   "entropy_baseline": {
     "status": "WARN",
-    "avg_entropy": 67.16,
+    "avg_entropy": 67.24,
     "bare_excepts": 0,
     "syntax_errors": 0,
     "top_offenders": [
       {
         "file": "automation.py",
-        "score": 827,
-        "complexity": 376
+        "score": 831,
+        "complexity": 378
       },
       {
         "file": "asset_manager.py",
@@ -56,9 +56,9 @@
   },
   "storage_baseline": {
     "status": "OPTIMAL",
-    "total_mb": 74.6,
-    "logs_mb": 13.49,
-    "screenshots_mb": 61.1,
+    "total_mb": 83.28,
+    "logs_mb": 8.38,
+    "screenshots_mb": 74.89,
     "warnings_count": 0,
     "thresholds": {
       "max_logs_mb": 100.0,
@@ -66,11 +66,11 @@
     }
   },
   "pruning_baseline": {
-    "status": "IDLE",
-    "last_freed_mb": 0.0,
-    "logs_pruned_count": 0,
-    "screenshots_pruned_count": 0,
-    "last_pruned": "N/A"
+    "status": "PRUNED",
+    "last_freed_mb": 54.82,
+    "logs_pruned_count": 1,
+    "screenshots_pruned_count": 60,
+    "last_pruned": "2026-11-15T21:19:02.833785+00:00"
   },
   "silent_baseline": {
     "status": "PASS",
@@ -82,12 +82,11 @@
   },
   "warning_baseline": {
     "status": "WARN",
-    "total_warnings": 30,
+    "total_warnings": 28,
     "categories": {
-      "lcu_telemetry": 15,
+      "lcu_telemetry": 12,
       "http_status_anomaly": 12,
-      "account_switch": 1,
-      "riot_client_api": 2
+      "general": 4
     },
     "thresholds": {
       "max_warnings": null,
@@ -95,9 +94,11 @@
     }
   },
   "error_baseline": {
-    "status": "HEALTHY",
-    "total_errors": 0,
-    "categories": {},
+    "status": "ERROR",
+    "total_errors": 2,
+    "categories": {
+      "automation": 2
+    },
     "thresholds": {
       "max_errors": null,
       "strict": false
@@ -123,7 +124,7 @@
     "category_counts": {
       "game_phase_change": 5
     },
-    "newest_age_human": "11.6h ago",
+    "newest_age_human": "9.8h ago",
     "thresholds": {
       "strict": false,
       "max_corrupted": 0
@@ -160,7 +161,7 @@
   },
   "debug_baseline": {
     "status": "HEALTHY",
-    "total_lines_inspected": 84930,
+    "total_lines_inspected": 12923,
     "diagnostic_tags_count": 0,
     "level_counts": {
       "DEBUG": 30
@@ -173,11 +174,11 @@
   },
   "build_baseline": {
     "status": "HEALTHY",
-    "version": "2-10-303-2009",
+    "version": "2-11-313-1332",
     "version_aligned": true,
     "files_ok": true,
     "test_environment_ok": true,
-    "duration_ms": 0.64
+    "duration_ms": 0.39
   },
   "accounts_preflight_baseline": {
     "status": "HEALTHY",
@@ -196,12 +197,14 @@
   "governance_baseline": {
     "status": "PASS",
     "fail_closed": false,
-    "receipt_id": "gov-8817726340fdc3f5",
-    "digest": "8817726340fdc3f5a8d47374538bbda015c888d6d31c1dc77ead45469a5c69d2",
+    "receipt_id": "gov-1be671acc309e622",
+    "digest": "1be671acc309e622a9a7076956a3ede924ae8b278b24f4a4171812017772c7a3",
     "total_invariants": 13,
-    "passed_invariants": 13,
+    "passed_invariants": 12,
     "violations_count": 0,
     "violations": [],
-    "remediations": {}
+    "remediations": {
+      "errors": "Investigate and resolve tracebacks in %LOCALAPPDATA%\\LeagueLoop\\logs\\error.log"
+    }
   }
 }

@@ -662,16 +662,21 @@ def execute_governance_remediations(
     sc_inv = invariants.get("screenshots", {})
     if not st_inv.get("passed", True) or not sc_inv.get("passed", True) or st_inv.get("status") == "WARN" or sc_inv.get("status") == "WARN":
         try:
-            from tools.leagueloop_diagnostics import prune_storage
+            from tools.leagueloop_diagnostics import prune_storage, get_leagueloop_paths
             if not dry_run:
                 p_res = prune_storage(
+                    get_leagueloop_paths()["base"],
                     max_screenshots_keep=max_screenshots_keep,
                     max_screenshot_age_days=max_screenshot_age_days,
                     prune_rotated_logs=not keep_rotated_logs,
                 )
-                freed_mb = p_res.get("freed_mb", 0.0)
+                freed_mb = float(p_res.get("total_freed_mb", p_res.get("freed_mb", 0.0)))
+                sc_pruned = p_res.get("screenshots_pruned")
+                sc_count = sc_pruned.get("count", 0) if isinstance(sc_pruned, dict) else p_res.get("screenshots_pruned_count", 0)
+                lg_pruned = p_res.get("logs_pruned")
+                lg_count = lg_pruned.get("count", 0) if isinstance(lg_pruned, dict) else p_res.get("logs_pruned_count", 0)
                 remediations_applied.append(
-                    f"Storage pruned: freed {freed_mb:.2f}MB, removed {p_res.get('screenshots_pruned_count', 0)} screenshots, {p_res.get('logs_pruned_count', 0)} rotated logs"
+                    f"Storage pruned: freed {freed_mb:.2f}MB, removed {sc_count} screenshots, {lg_count} rotated logs"
                 )
             else:
                 remediations_applied.append("Dry-run: storage pruning simulated")

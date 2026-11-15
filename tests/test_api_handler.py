@@ -1474,6 +1474,27 @@ class TestLCUClient(unittest.TestCase):
         self.assertIn("reached threshold", tel["last_http_status_anomaly"]["reason"])
         self.assertIn(f"HTTP 5xx count {thresh}", tel["last_http_status_anomaly"]["reason"])
 
+    def test_http_500_ready_check_accept_not_retried(self):
+        """Verify concluding POST ready-check/accept HTTP 500 is not retried as a transient error."""
+        self.client.is_connected = True
+        self.client.port = "1234"
+        self.client.base_url = "https://127.0.0.1:1234"
+
+        resp_500 = MagicMock()
+        resp_500.status_code = 500
+        self.client.session = MagicMock()
+        self.client.session.request.return_value = resp_500
+
+        with patch("time.sleep") as mock_sleep:
+            res = self.client.request(
+                "POST", "/lol-matchmaking/v1/ready-check/accept", silent=True
+            )
+
+        self.assertEqual(res, resp_500)
+        self.assertEqual(self.client.session.request.call_count, 1)
+        mock_sleep.assert_not_called()
+        self.assertEqual(self.client.get_request_diagnostics()["http_retry_count"], 0)
+
 
 if __name__ == '__main__':
     unittest.main()

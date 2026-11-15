@@ -2498,9 +2498,12 @@ class LCUClient:
                 dur = time.time() - t_start
                 self._record_http_latency(dur * 1000.0)
 
+                non_retryable_5xx = (
+                    "bench/swap" in endpoint or "ready-check/accept" in endpoint
+                )
                 will_retry = False
                 if 500 <= response.status_code <= 599:
-                    if "bench/swap" not in endpoint and attempt < max_attempts - 1:
+                    if not non_retryable_5xx and attempt < max_attempts - 1:
                         will_retry = True
 
                 self._record_http_status_code(
@@ -2524,8 +2527,8 @@ class LCUClient:
                     if not silent:
                         Logger.warning("LCU", f"HTTP 429 Rate Limit response on {endpoint} (cooldown: {retry_after_s:.1f}s)")
                 elif 500 <= response.status_code <= 599:
-                    # Non-retryable business failure endpoints (e.g. bench swap race conditions)
-                    if "bench/swap" in endpoint:
+                    # Non-retryable business/state-race endpoints (e.g. bench swap, concluded ready check)
+                    if non_retryable_5xx:
                         return response
                     if attempt < max_attempts - 1:
                         with self._req_diag_lock:
