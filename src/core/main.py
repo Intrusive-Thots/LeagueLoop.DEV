@@ -585,6 +585,11 @@ class LeagueLoopApp(ctk.CTk, TkinterDnD.DnDWrapper):
                     time.sleep(DOCKING_IDLE_INTERVAL)
                     continue
 
+                # Stay hidden after close-to-tray until the user chooses Show.
+                if getattr(self, "_manually_hidden", False):
+                    time.sleep(DOCKING_IDLE_INTERVAL)
+                    continue
+
                 window = tracker.tick()
                 if not window.found or not window.visible:
                     time.sleep(DOCKING_IDLE_INTERVAL)
@@ -692,6 +697,8 @@ class LeagueLoopApp(ctk.CTk, TkinterDnD.DnDWrapper):
             if state == "hide":
                 self.withdraw()
             elif state == "show":
+                if getattr(self, "_manually_hidden", False):
+                    return
                 self.deiconify()
                 self.lift()
             elif state == "orb" and hasattr(self, "mini_player"):

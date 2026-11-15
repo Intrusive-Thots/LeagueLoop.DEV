@@ -94,7 +94,8 @@ class SystemTrayApp:
     def _quit_app(self, icon=None, item=None):
         try:
             if hasattr(self.app_root, "after"):
-                # Call the actual destroy method of the Tk root
-                self.app_root.after(0, self.app_root.destroy)
+                # Use the same full-exit path as the in-app Close button.
+                quit_fn = getattr(self.app_root, "_on_close", self.app_root.destroy)
+                self.app_root.after(0, quit_fn)
         except Exception as exc:
             Logger.debug("TrayIcon", "_quit_app suppressed an error", exc=exc)
