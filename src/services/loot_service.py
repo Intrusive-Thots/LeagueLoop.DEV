@@ -606,13 +606,26 @@ class LootService:
                 rgid = info.get("rewardGroupId")
 
                 if status == "PENDING_SELECTION" and gid and rgid:
-                    rewards = g.get("rewardGroup", {}).get("rewards", [])
+                    reward_group = g.get("rewardGroup") or {}
+                    rewards = reward_group.get("rewards", [])
                     sel_ids = [r.get("id") for r in rewards if isinstance(r, dict) and r.get("id")]
                     if sel_ids:
+                        sel_cfg = reward_group.get("selectionStrategyConfig") or {}
+                        try:
+                            min_sel = max(1, int(sel_cfg.get("minSelectionsAllowed") or 1))
+                        except (TypeError, ValueError):
+                            min_sel = 1
+                        if len(sel_ids) < min_sel:
+                            self.log(
+                                f"Skipping progression grant {gid[:8]}: "
+                                f"only {len(sel_ids)} option(s) for min {min_sel}"
+                            )
+                            continue
+                        selections = sel_ids[:min_sel]
                         payload = {
                             "grantId": gid,
                             "rewardGroupId": rgid,
-                            "selections": sel_ids[:1],
+                            "selections": selections,
                         }
                         reward_title = (
                             rewards[0].get("localizations", {}).get("title")
@@ -620,6 +633,14 @@ class LootService:
                             else "Reward"
                         )
                         ok, _, err = self._post(f"/lol-rewards/v1/grants/{gid}/select", body=payload)
+                        if not ok and err:
+                            import re
+                            m = re.search(r"not within range \((\d+)-(\d+)\)", str(err))
+                            if m:
+                                req_min = int(m.group(1))
+                                if req_min > len(selections) and len(sel_ids) >= req_min:
+                                    payload["selections"] = sel_ids[:req_min]
+                                    ok, _, err = self._post(f"/lol-rewards/v1/grants/{gid}/select", body=payload)
                         if ok:
                             res.claimed += 1
                             res.sources.append(f"Progression: {reward_title}")

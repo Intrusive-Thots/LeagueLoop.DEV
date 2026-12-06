@@ -140,6 +140,73 @@ class TestLootServiceClaiming(unittest.TestCase):
         self.assertIn("Progression: 750 Blue Essence", res.sources)
         self.assertTrue(any("Claimed progression reward: 750 Blue Essence" in log for log in self.logs))
 
+    def test_claim_season_progression_grants_multi_selection_config(self):
+        def mock_request(method, endpoint, data=None, silent=False):
+            if method == "GET" and endpoint == "/lol-rewards/v1/grants":
+                return DummyResponse(200, [
+                    {
+                        "info": {
+                            "id": "grant_multi",
+                            "rewardGroupId": "group_multi",
+                            "status": "PENDING_SELECTION",
+                        },
+                        "rewardGroup": {
+                            "selectionStrategyConfig": {
+                                "minSelectionsAllowed": 2,
+                                "maxSelectionsAllowed": 2,
+                            },
+                            "rewards": [
+                                {"id": "r1", "localizations": {"title": "Reward 1"}},
+                                {"id": "r2", "localizations": {"title": "Reward 2"}},
+                            ],
+                        },
+                    }
+                ])
+            if method == "POST" and endpoint == "/lol-rewards/v1/grants/grant_multi/select":
+                self.assertEqual(data.get("selections"), ["r1", "r2"])
+                return DummyResponse(200, {})
+            return DummyResponse(404, {})
+
+        self.mock_lcu.request.side_effect = mock_request
+        res = self.service.claim_season_progression_grants()
+        self.assertEqual(res.claimed, 1)
+
+    def test_claim_season_progression_grants_range_retry_fallback(self):
+        attempts = []
+
+        def mock_request(method, endpoint, data=None, silent=False):
+            if method == "GET" and endpoint == "/lol-rewards/v1/grants":
+                return DummyResponse(200, [
+                    {
+                        "info": {
+                            "id": "grant_retry",
+                            "rewardGroupId": "group_retry",
+                            "status": "PENDING_SELECTION",
+                        },
+                        "rewardGroup": {
+                            "rewards": [
+                                {"id": "r1", "localizations": {"title": "Reward 1"}},
+                                {"id": "r2", "localizations": {"title": "Reward 2"}},
+                            ],
+                        },
+                    }
+                ])
+            if method == "POST" and endpoint == "/lol-rewards/v1/grants/grant_retry/select":
+                attempts.append(list(data.get("selections") or []))
+                if len(data.get("selections") or []) == 1:
+                    return DummyResponse(
+                        400,
+                        {"message": "Selection of size: [1] not within range (2-2) for RewardGroup [group_retry]"},
+                    )
+                self.assertEqual(data.get("selections"), ["r1", "r2"])
+                return DummyResponse(200, {})
+            return DummyResponse(404, {})
+
+        self.mock_lcu.request.side_effect = mock_request
+        res = self.service.claim_season_progression_grants()
+        self.assertEqual(res.claimed, 1)
+        self.assertEqual(attempts, [["r1"], ["r1", "r2"]])
+
     def _tft_pass(self, *statuses, locked=False):
         return {
             "info": {"passId": "tft_pass_set13", "title": "Into the Arcane Pass"},

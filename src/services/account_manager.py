@@ -231,13 +231,13 @@ class RiotClientAPI:
             timeout=30.0,
             max_attempts=1,
         )
-        if res and res.status_code in [200, 204]:
+        if res is not None and res.status_code in [200, 204]:
             Logger.info("RiotClientAPI", "Successfully requested Riot Client to launch League of Legends.")
             return True
 
-        if res:
+        if res is not None:
             try:
-                body = res.json()
+                body = res.json() or {}
                 msg = body.get("message", "")
                 Logger.warning("RiotClientAPI", f"Launch League failed ({res.status_code}): {msg}")
             except Exception:
