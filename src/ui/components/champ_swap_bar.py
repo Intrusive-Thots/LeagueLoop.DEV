@@ -6,6 +6,7 @@ entirely when ``champ_select_swap_button`` is off. Clicks go through
 """
 from __future__ import annotations
 
+import sys
 import threading
 import time
 
@@ -23,6 +24,7 @@ from services.champ_select_swaps import (
     swap_button_visible,
 )
 from ui.components.factory import get_color, get_font, get_radius
+from ui.components.glyphs import ctk_glyph
 from ui.components.scroll_autohide import autohide_scrollbar
 from ui.ui_shared import CTkTooltip
 from utils.logger import Logger
@@ -33,6 +35,10 @@ _BENCH_TILE = 42
 _BENCH_COLUMNS = 5
 _MENU_MAX = 320
 _CLICK_GAP_S = 0.8
+_HOVER = "#1A2332"
+_CHEVRON_COLOR = "#8A93A0"
+_HAND = "pointinghand" if sys.platform == "darwin" else "hand2"
+_SLOTS = {}
 _STATUS_COLOR = {
     "success": "#2ECC71",
     "error": "#FF6B6B",
@@ -81,6 +87,11 @@ class ChampSwapBar(ctk.CTkFrame):
             command=self._toggle_menu,
         )
         self.toggle.pack(fill="x", padx=6, pady=6)
+        # Drawn chevron on the right edge, like the other collapsibles (#27).
+        # The button's own image slot holds the champion icon.
+        self._chevron = ctk.CTkLabel(self.toggle, text="", width=16, height=16, fg_color="transparent")
+        self._chevron.place(relx=1.0, rely=0.5, x=-10, anchor="e")
+        _ride(self.toggle, self._chevron)
         CTkTooltip(
             self.toggle,
             "Your champion. Click for teammates and the bench — "
@@ -216,19 +227,31 @@ class ChampSwapBar(ctk.CTkFrame):
 
     def _paint_button(self):
         caption = button_caption(self._roster)
-        chevron = "  ▴" if self._menu is not None and self._menu.winfo_exists() else "  ▾"
+        expanded = self._menu is not None and self._menu.winfo_exists()
         icon = None
+        late = False
         mine = self._roster.mine if self._roster else None
-        if mine is not None and mine.champion_id > 0:
-            icon = self._load_icon(mine.champion_id)
+        champion_id = mine.champion_id if mine is not None else 0
+        if champion_id > 0:
+            icon = self._load_icon(champion_id)
+            if icon is None:
+                icon, late = _slot(_ICON), True
         self._button_icon = icon
         try:
+            self._chevron.configure(image=ctk_glyph("chev_up" if expanded else "chev_down", _CHEVRON_COLOR, 12))
             if icon is not None:
-                self.toggle.configure(text=caption + chevron, image=icon)
+                self.toggle.configure(text=caption, image=icon)
             else:
-                self.toggle.configure(text=caption + chevron)
+                self.toggle.configure(text=caption)
         except Exception as exc:
             Logger.debug("ChampSwap", "button refresh failed", exc=exc)
+        if late:
+            def ready(img, cid=champion_id):
+                mine_now = self._roster.mine if self._roster else None
+                if mine_now is not None and mine_now.champion_id == cid:
+                    self._button_icon = img
+                    self.toggle.configure(image=img)
+            self._fill_late(self.toggle, champion_id, _ICON, ready)
 
     def _toggle_menu(self):
         if self._menu is not None and self._menu.winfo_exists():
@@ -332,14 +355,22 @@ class ChampSwapBar(ctk.CTkFrame):
             )
             tile.grid(row=index // _BENCH_COLUMNS, column=index % _BENCH_COLUMNS, padx=2, pady=2, sticky="w")
             CTkTooltip(tile, target.blocked_reason or _hint(target))
+            if icon is None:
+                # Name until the download lands, then the icon (#47).
+                self._fill_late(tile, target.champion_id, _BENCH_ICON,
+                                lambda img, t=tile: t.configure(image=img, text=""))
 
     def _row(self, parent, target: SwapTarget):
         row = ctk.CTkFrame(parent, fg_color="transparent", height=34)
         row.pack(fill="x", padx=2, pady=1)
         row.pack_propagate(False)
         icon = self._load_icon(target.champion_id)
+        late = icon is None and target.champion_id > 0
         if icon is not None:
             self._icons.append(icon)
+        elif late:
+            # Keep the icon column: a reserved slot, filled when it downloads (#47).
+            icon = _slot(_ICON)
         muted = bool(target.blocked_reason)
         button_kwargs = {}
         if icon is not None:
@@ -350,7 +381,7 @@ class ChampSwapBar(ctk.CTkFrame):
             anchor="w",
             height=32,
             fg_color="transparent",
-            hover_color="#1A2332",
+            hover_color=_HOVER,
             text_color=(
                 get_color("colors.text.muted", "#A0A7B4")
                 if muted else get_color("colors.text.primary", "#F0E6D2")
@@ -360,22 +391,28 @@ class ChampSwapBar(ctk.CTkFrame):
             **button_kwargs,
         )
         button.pack(side="left", fill="x", expand=True)
+        # The action tag sits inside the button so the whole row is one
+        # target: one hover fill, one cursor, one click (#49).
         tag = ctk.CTkLabel(
-            row,
+            button,
             text=target.action_label,
             width=64,
+            height=24,
             anchor="e",
+            fg_color="transparent",
             font=get_font("caption", "bold"),
             text_color=(
                 get_color("colors.text.muted", "#8A93A0")
                 if muted else get_color("colors.accent.gold", "#C8AA6E")
             ),
         )
-        tag.pack(side="right", padx=(2, 6))
-        tag.bind("<Button-1>", lambda _e, t=target: self.perform(t))
+        tag.place(relx=1.0, rely=0.5, x=-8, anchor="e")
+        _ride(button, tag)
         hint = target.blocked_reason or _hint(target)
         CTkTooltip(button, hint)
         CTkTooltip(tag, hint)
+        if late:
+            self._fill_late(button, target.champion_id, _ICON, lambda img, b=button: b.configure(image=img))
 
     def _arm_outside_click(self):
         try:
@@ -427,6 +464,26 @@ class ChampSwapBar(ctk.CTkFrame):
             Logger.debug("ChampSwap", "icon load failed", exc=exc)
             return None
 
+    def _fill_late(self, widget, champion_id: int, size, apply):
+        """Swap in the real icon once ``get_icon_async`` has it. Widget may be gone by then."""
+        getter = getattr(self._assets, "get_icon_async", None)
+        if not callable(getter) or champion_id <= 0:
+            return
+
+        def ready(img):
+            try:
+                if img is None or not widget.winfo_exists():
+                    return
+                self._icons.append(img)
+                apply(img)
+            except Exception as exc:
+                Logger.debug("ChampSwap", "late icon failed", exc=exc)
+
+        try:
+            getter("champion", champion_id, ready, size=size, widget=widget)
+        except Exception as exc:
+            Logger.debug("ChampSwap", "icon request failed", exc=exc)
+
     def _announce(self, message: str, kind: str):
         color = _STATUS_COLOR.get(kind, _STATUS_COLOR["info"])
         try:
@@ -449,6 +506,55 @@ class ChampSwapBar(ctk.CTkFrame):
             ToastManager.get_instance().show(message, theme=theme, duration=3500)
         except Exception as exc:
             Logger.debug("ChampSwap", "toast unavailable", exc=exc)
+
+
+def _slot(size):
+    """Empty icon well, so a row keeps its icon column while the icon downloads.
+
+    The PIL image is cached; the CTkImage is not, since it binds to one Tk root.
+    """
+    pil = _SLOTS.get(size)
+    try:
+        if pil is None:
+            from PIL import Image, ImageDraw
+            scale = 2
+            pil = Image.new("RGBA", (size[0] * scale, size[1] * scale), (0, 0, 0, 0))
+            ImageDraw.Draw(pil).rounded_rectangle(
+                (0, 0, size[0] * scale - 1, size[1] * scale - 1), radius=4 * scale, fill=_HOVER)
+            _SLOTS[size] = pil
+        image = ctk.CTkImage(light_image=pil, dark_image=pil, size=size)
+    except Exception as exc:
+        Logger.debug("ChampSwap", "icon slot failed", exc=exc)
+        return None
+    image.is_slot = True
+    return image
+
+
+def _ride(button, label):
+    """Make *label* (placed inside *button*) part of it: shared hover, cursor and click."""
+    def lit(on: bool):
+        try:
+            label.configure(fg_color=_HOVER if on and button.cget("state") == "normal" else "transparent")
+        except Exception as exc:
+            Logger.debug("ChampSwap", "hover sync failed", exc=exc)
+
+    def enter(_event=None):
+        button._on_enter()
+        lit(True)
+
+    def leave(_event=None):
+        button._on_leave()
+        lit(False)
+
+    try:
+        label.configure(cursor=_HAND)
+        label.bind("<Enter>", enter)
+        label.bind("<Leave>", leave)
+        label.bind("<ButtonRelease-1>", lambda _e: button._on_release())
+        button.bind("<Enter>", lambda _e: lit(True), add="+")
+        button.bind("<Leave>", lambda _e: lit(False), add="+")
+    except Exception as exc:
+        Logger.debug("ChampSwap", "row binding failed", exc=exc)
 
 
 def _hint(target: SwapTarget) -> str:

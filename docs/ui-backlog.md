@@ -136,15 +136,22 @@ Rendered `ChampSwapBar` under Xvfb with ARAM: Mayhem, Ranked and Arena champ-sel
   34px name rows with a "Swap" tag each. Now a 5-column grid of 42px champion icon tiles
   (click swaps, name + action in the tooltip; name text only if the icon isn't cached). The
   full ARAM roster fits without scrolling. `tests/test_champ_swap_bar_layout.py`.
-- [ ] 47. **P2 Missing champion icons** — `get_icon` returns None on first sight (not cached
+- [x] 47. **P2 Missing champion icons** — `get_icon` returns None on first sight (not cached
   yet, download starts) and rows only repaint when the roster changes, so a new champion's
-  row has no icon for the whole draft and its name sits ~34px left of the others. Reserve
-  the icon slot and fill late (`get_icon_async` with the row as widget).
-- [ ] 48. **P3 Text chevrons** — the champion button shows "▾"/"▴" characters; every other
-  collapsible uses drawn chevrons (`glyphs.set_chevron`, #27).
-- [ ] 49. **P3 Action tag affordance** — the right-hand "Trade"/"Accept" label is clickable
-  but has no hover fill or hand cursor; hovering it doesn't light the row the way the name
-  side does.
+  row had no icon for the whole draft and its name sat ~34px left of the others. Rows and the
+  champion button now reserve a 28px icon well (`_slot`) and swap in the icon via
+  `get_icon_async(widget=row)`; bench tiles show the name until their icon lands. Late icons
+  for rows that were rebuilt or closed are dropped.
+- [x] 48. **P3 Text chevrons** — the champion button showed "▾"/"▴" characters. Now a drawn
+  `chev_down`/`chev_up` glyph (#8A93A0, 12px) on the button's right edge, like the other
+  collapsibles (#27); the button's image slot keeps the champion icon.
+- [x] 49. **P3 Action tag affordance** — the "Trade"/"Accept"/"Locked" tag now sits inside the
+  row button (`_ride`): hovering the tag lights the whole row, it has the hand cursor, and a
+  release on it runs the row's click. `tests/test_champ_swap_bar_rows.py` covers #47-#49.
+- [ ] 50. **P3 Bench name fallback overflows** — with no icon at all (first run offline, or a
+  download that never lands) a bench tile shows the champion name in a 42px tile; two-word
+  names ("Tahm Kench") run past the tile edge into the next one. Wrap or abbreviate the
+  fallback (e.g. two lines at `micro`, or initials with the name in the tooltip).
 
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
