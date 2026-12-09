@@ -213,6 +213,12 @@ class SidebarWidget(ctk.CTkFrame):
             # Hide everything
             self.session_frame.pack_forget()
             self.action_container.pack_forget()
+            swap_bar = getattr(self, "champ_swap_bar", None)
+            if swap_bar is not None and hasattr(swap_bar, "park"):
+                try:
+                    swap_bar.park()
+                except Exception as exc:
+                    Logger.debug("AppSidebar", "champ swap park failed", exc=exc)
             self.game_tool_container.pack_forget()
             if getattr(self, "accounts_tool", None): self.accounts_tool.pack_forget()
             if getattr(self, "loot_tool", None): self.loot_tool.pack_forget()
@@ -264,6 +270,12 @@ class SidebarWidget(ctk.CTkFrame):
             elif tab_name == "Play":
                 self.session_frame.pack(fill="x", pady=(0, SECTION_GAP))
                 self.action_container.pack(fill="x", pady=(0, SECTION_GAP))
+                swap_bar = getattr(self, "champ_swap_bar", None)
+                if swap_bar is not None and hasattr(swap_bar, "sync_visibility"):
+                    try:
+                        swap_bar.sync_visibility()
+                    except Exception as exc:
+                        Logger.debug("AppSidebar", "champ swap restore failed", exc=exc)
                 # Only show game-tool host when Arena/Draft content is active —
                 # packing an empty container leaves a large dead gap under Find Match.
                 self._pack_game_tool_container_if_needed()
@@ -340,6 +352,17 @@ class SidebarWidget(ctk.CTkFrame):
             border_color="#1A2332"
         )
         self.action_container.pack(fill="x", pady=(0, SECTION_GAP))
+
+        # Under the match type: your champion, then teammates and the bench.
+        # Stays unpacked until champ select, and only if the setting is on.
+        from ui.components.champ_swap_bar import ChampSwapBar
+        self.champ_swap_bar = ChampSwapBar(
+            self.main_body,
+            config=self.config,
+            lcu=self.lcu,
+            assets=self.assets,
+            before=self.action_container,
+        )
 
         self.btn_frame = ctk.CTkFrame(self.action_container, fg_color="transparent")
         self.btn_frame.pack(fill="x", padx=CARD_PAD, pady=CARD_PAD)
@@ -659,6 +682,29 @@ class SidebarWidget(ctk.CTkFrame):
             command=_on_tray_toggle
         )
         self.row_tray.pack(fill="x", pady=(INNER_GAP, 0))
+
+        from core.config_keys import CHAMP_SELECT_SWAP_BUTTON
+        self.var_champ_swap_button = ctk.BooleanVar(
+            value=bool(self.config.get(CHAMP_SELECT_SWAP_BUTTON, True))
+        )
+
+        def _on_champ_swap_button():
+            self.config.set(CHAMP_SELECT_SWAP_BUTTON, bool(self.var_champ_swap_button.get()))
+            bar = getattr(self, "champ_swap_bar", None)
+            if bar is not None and hasattr(bar, "sync_visibility"):
+                bar.sync_visibility()
+
+        self.row_champ_swap_button = SettingsToggleRow(
+            card_auto,
+            label_text="Champion swap button",
+            variable=self.var_champ_swap_button,
+            command=_on_champ_swap_button,
+            tooltip_text=(
+                "During champ select, show your champion under the match type. "
+                "Click it to swap a bench champion or ask a teammate to trade."
+            ),
+        )
+        self.row_champ_swap_button.pack(fill="x", pady=(INNER_GAP, 0))
 
         # REPLAYS
         # Opt-in. The client only keeps a replay until the patch changes, and
@@ -2455,6 +2501,17 @@ class SidebarWidget(ctk.CTkFrame):
             self._last_ui_phase = phase
 
         self._current_game_phase = phase
+        self._sync_champ_swap_phase(phase)
+
+    def _sync_champ_swap_phase(self, phase):
+        bar = getattr(self, "champ_swap_bar", None)
+        set_phase = getattr(bar, "set_phase", None)
+        if not callable(set_phase):
+            return
+        try:
+            set_phase(phase)
+        except Exception as exc:
+            Logger.debug("AppSidebar", "champ swap phase update failed", exc=exc)
 
     def update_lobby_stats(self, team, bench, me=None, session=None):
         """Called from AutomationEngine during ChampSelect to show winrate stats."""
@@ -2509,7 +2566,15 @@ class SidebarWidget(ctk.CTkFrame):
                 AramListWindow.clear_champ_select_state()
         except Exception as exc:
             Logger.debug("AppSidebar", "Failed updating ARAM champ select state", exc=exc)
-            
+
+        bar = getattr(self, "champ_swap_bar", None)
+        apply_session = getattr(bar, "apply_session", None)
+        if callable(apply_session):
+            try:
+                apply_session(session)
+            except Exception as exc:
+                Logger.debug("AppSidebar", "champ swap session update failed", exc=exc)
+
         if not hasattr(self, "stats_card"):
             return
             
