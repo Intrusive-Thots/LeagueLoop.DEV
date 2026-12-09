@@ -123,6 +123,29 @@ Priority order. #23 stays parked.
   `FORM_WRAP` (300) with `_balance_captions` evening two-line captions (no "pop." / "on main
   page" orphans); `tests/test_editor_caption_wrap.py`.
 
+## Pass 8 audit (2026-12-09, champ-select swap & trade menu from a9cd11b, offline fixtures)
+Rendered `ChampSwapBar` under Xvfb with ARAM: Mayhem, Ranked and Arena champ-select fixtures
+(harness `post_swap.py`, `execute_swap` stubbed, no LCU). Priority order. #23 stays parked.
+
+- [x] 45. **P1 Fixed-height menu** — the open menu was a fixed 280px holder: ranked (3 teammates)
+  and Arena (1) left a blank block with an empty scrollbar track, while ARAM (4 teammates +
+  8 bench) cut off after the first bench row behind an always-on scrollbar, plus a ~20px gap
+  above "Team". Holder now fits its rows (cap 320), `autohide_scrollbar` wired in, first
+  section header sits flush.
+- [x] 46. **P1 Bench as text rows** — the ARAM bench (the main swap target) was 8 stacked
+  34px name rows with a "Swap" tag each. Now a 5-column grid of 42px champion icon tiles
+  (click swaps, name + action in the tooltip; name text only if the icon isn't cached). The
+  full ARAM roster fits without scrolling. `tests/test_champ_swap_bar_layout.py`.
+- [ ] 47. **P2 Missing champion icons** — `get_icon` returns None on first sight (not cached
+  yet, download starts) and rows only repaint when the roster changes, so a new champion's
+  row has no icon for the whole draft and its name sits ~34px left of the others. Reserve
+  the icon slot and fill late (`get_icon_async` with the row as widget).
+- [ ] 48. **P3 Text chevrons** — the champion button shows "▾"/"▴" characters; every other
+  collapsible uses drawn chevrons (`glyphs.set_chevron`, #27).
+- [ ] 49. **P3 Action tag affordance** — the right-hand "Trade"/"Accept" label is clickable
+  but has no hover fill or hand cursor; hovering it doesn't light the row the way the name
+  side does.
+
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
     live highlight; loot opening/crafting results, item art, loot category icons; real
