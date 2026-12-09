@@ -36,6 +36,7 @@ _BENCH_COLUMNS = 5
 _MENU_MAX = 320
 _CLICK_GAP_S = 0.8
 _HOVER = "#1A2332"
+_TILE_HOVER = "#243044"
 _CHEVRON_COLOR = "#8A93A0"
 _HAND = "pointinghand" if sys.platform == "darwin" else "hand2"
 _SLOTS = {}
@@ -338,19 +339,21 @@ class ChampSwapBar(ctk.CTkFrame):
             icon = self._load_icon(target.champion_id, _BENCH_ICON)
             if icon is not None:
                 self._icons.append(icon)
+            # No icon yet: initials on a filled well, never the full name,
+            # which pushed two-word names past the tile (#50).
             tile = ctk.CTkButton(
                 grid,
-                text="" if icon is not None else target.name,
+                text="" if icon is not None else _initials(target.name),
                 image=icon,
                 width=_BENCH_TILE,
                 height=_BENCH_TILE,
                 corner_radius=get_radius("sm"),
-                fg_color="transparent",
-                hover_color="#1A2332",
+                fg_color="transparent" if icon is not None else _HOVER,
+                hover_color=_TILE_HOVER if icon is None else _HOVER,
                 border_width=1,
-                border_color="#1A2332",
-                text_color=get_color("colors.text.primary", "#F0E6D2"),
-                font=get_font("micro"),
+                border_color=_HOVER,
+                text_color=get_color("colors.text.secondary", "#C9CED6"),
+                font=get_font("caption", "bold"),
                 command=lambda t=target: self.perform(t),
             )
             tile.grid(row=index // _BENCH_COLUMNS, column=index % _BENCH_COLUMNS, padx=2, pady=2, sticky="w")
@@ -358,7 +361,8 @@ class ChampSwapBar(ctk.CTkFrame):
             if icon is None:
                 # Name until the download lands, then the icon (#47).
                 self._fill_late(tile, target.champion_id, _BENCH_ICON,
-                                lambda img, t=tile: t.configure(image=img, text=""))
+                                lambda img, t=tile: t.configure(
+                                    image=img, text="", fg_color="transparent", hover_color=_HOVER))
 
     def _row(self, parent, target: SwapTarget):
         row = ctk.CTkFrame(parent, fg_color="transparent", height=34)
@@ -555,6 +559,17 @@ def _ride(button, label):
         button.bind("<Leave>", lambda _e: lit(False), add="+")
     except Exception as exc:
         Logger.debug("ChampSwap", "row binding failed", exc=exc)
+
+
+def _initials(name: str) -> str:
+    """Two-letter stand-in for a champion icon: "Tahm Kench" -> "TK", "Kai'Sa" -> "KS",
+    "Maokai" -> "Ma". The full name stays in the tile's tooltip."""
+    words = [w for w in "".join(c if c.isalnum() else " " for c in name or "").split() if w]
+    if not words:
+        return "?"
+    if len(words) == 1:
+        return words[0][:2].capitalize()
+    return (words[0][0] + words[1][0]).upper()
 
 
 def _hint(target: SwapTarget) -> str:

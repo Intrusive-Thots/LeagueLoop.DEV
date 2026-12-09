@@ -148,10 +148,12 @@ Rendered `ChampSwapBar` under Xvfb with ARAM: Mayhem, Ranked and Arena champ-sel
 - [x] 49. **P3 Action tag affordance** — the "Trade"/"Accept"/"Locked" tag now sits inside the
   row button (`_ride`): hovering the tag lights the whole row, it has the hand cursor, and a
   release on it runs the row's click. `tests/test_champ_swap_bar_rows.py` covers #47-#49.
-- [ ] 50. **P3 Bench name fallback overflows** — with no icon at all (first run offline, or a
-  download that never lands) a bench tile shows the champion name in a 42px tile; two-word
-  names ("Tahm Kench") run past the tile edge into the next one. Wrap or abbreviate the
-  fallback (e.g. two lines at `micro`, or initials with the name in the tooltip).
+- [x] 50. **P3 Bench name fallback overflows** — with no icon (first run offline, or a
+  download that never lands) a bench tile showed the full champion name, and two-word names
+  ("Xin Zhao", "Tahm Kench") stretched their tile and broke the 5-column grid. Iconless tiles
+  now show two-letter initials (`_initials`: "TK", "KS", "Ma") in caption bold on a filled
+  #1A2332 well at the fixed 42px size; the name stays in the tooltip, and the well clears
+  when the icon lands. `tests/test_champ_swap_bar_layout.py`.
 
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
