@@ -52,6 +52,8 @@ def _get_league_client_rect():
 
 # Width of the gold window frame; header/footer bars sit inside it.
 FRAME_W = 2
+# Options footer height, shared with the ARAM list window (#54).
+FOOTER_H = 44
 
 
 class BanListWindow(ctk.CTkToplevel):
@@ -160,7 +162,8 @@ class BanListWindow(ctk.CTkToplevel):
         self.grid_widget.pack(fill="both", expand=True)
 
         # Ban-specific options footer
-        opts = ctk.CTkFrame(self.outer_frame, fg_color="#121C2A", height=44, corner_radius=0)
+        opts = ctk.CTkFrame(self.outer_frame, fg_color="#121C2A", height=FOOTER_H, corner_radius=0)
+        self.footer_bar = opts
         opts.pack(fill="x", side="bottom", padx=FRAME_W, pady=(0, FRAME_W))
         opts.pack_propagate(False)
 
@@ -175,6 +178,7 @@ class BanListWindow(ctk.CTkToplevel):
             progress_color=get_color("colors.accent.gold", "#C8AA6E"),
             command=self._on_respect_toggle,
         )
+        self.sw_respect_hovers = sw
         sw.pack(side="left", padx=SPACING_MD, pady=SPACING_SM)
 
         ctk.CTkLabel(

@@ -1,4 +1,5 @@
-"""List-window chrome (#51/#52): a full gold frame, and a quiet corner close."""
+"""List-window chrome (#51/#52/#54): a full gold frame, a quiet corner close,
+and matching option footers."""
 import os
 import sys
 import unittest
@@ -18,13 +19,14 @@ class _Config(dict):
 
 
 class ListWindowChromeTests(unittest.TestCase):
-    def _open(self, cls):
-        try:
-            import customtkinter as ctk
-            root = ctk.CTk()
-        except Exception as exc:
-            raise unittest.SkipTest("no display available: %s" % exc)
-        self.addCleanup(root.destroy)
+    def _open(self, cls, root=None):
+        if root is None:
+            try:
+                import customtkinter as ctk
+                root = ctk.CTk()
+            except Exception as exc:
+                raise unittest.SkipTest("no display available: %s" % exc)
+            self.addCleanup(root.destroy)
         win = cls(root, _Config(), None)
         self.addCleanup(lambda: win.winfo_exists() and win.destroy())
         root.update_idletasks()
@@ -59,7 +61,29 @@ class ListWindowChromeTests(unittest.TestCase):
     def test_ban_list_window(self):
         from ui.components.ban_list_window import BanListWindow
         BanListWindow._instance = None
-        self._check(BanListWindow, None)
+        self._check(BanListWindow, "footer_bar")
+
+    def test_footers_match(self):
+        """Both list footers are the same height and use a switch (#54)."""
+        import customtkinter as ctk
+        from ui.components import aram_list_window as mod_a
+        from ui.components import ban_list_window as mod_b
+        from ui.components.aram_list_window import AramListWindow
+        from ui.components.ban_list_window import BanListWindow
+        self.assertEqual(mod_a.FOOTER_H, mod_b.FOOTER_H)
+        AramListWindow._instance = None
+        BanListWindow._instance = None
+        aram = self._open(AramListWindow)
+        ban = self._open(BanListWindow, root=aram.master)
+        for win in (aram, ban):
+            self.assertEqual(win.footer_bar.cget("height"), mod_a.FOOTER_H)
+        self.assertIsInstance(aram.chk_auto_add, ctk.CTkSwitch)
+        self.assertIsInstance(ban.sw_respect_hovers, ctk.CTkSwitch)
+        self.assertEqual(aram.chk_auto_add.cget("progress_color"),
+                         ban.sw_respect_hovers.cget("progress_color"))
+        # The switch still drives the same setting.
+        aram.chk_auto_add.toggle()
+        self.assertTrue(aram.config.get("aram_auto_add_played"))
 
 
 if __name__ == "__main__":

@@ -171,11 +171,16 @@ Priority order. #23 stays parked.
   both just close the window (edits are already saved), but red reads as "discard changes".
   The × is now the automation editor's quiet ghost close (muted glyph, no border, hover fill)
   at the window corner, with Done to its left as the primary action.
-- [ ] 53. **P3 Raw hotkey strings** — Settings → Hotkeys shows the stored value as-is
-  ("ctrl+shift+l"). Display it as "Ctrl+Shift+L" (stored value unchanged).
-- [ ] 54. **P3 Checkbox vs toggle in sibling windows** — the ARAM list footer uses a checkbox
+- [x] 53. **P3 Raw hotkey strings** — Settings → Hotkeys showed the stored value as-is
+  ("ctrl+shift+l"), and the Find Match / Launch Client / power-button tooltips shouted it
+  ("CTRL+SHIFT+F"). New `ui/components/hotkey_label.py` `format_hotkey` gives "Ctrl+Shift+L"
+  (named keys: Esc, PgUp, F5…); the recorder (idle and success flash) and all three tooltips use
+  it. The stored value is unchanged. `tests/test_hotkey_label.py`.
+- [x] 54. **P3 Checkbox vs toggle in sibling windows** — the ARAM list footer used a checkbox
   for "Auto-Add Played Champions", while the Auto-Ban footer and every other on/off setting use
-  a switch; footer heights also differ (36 vs 44px).
+  a switch; footers were 36 vs 44px. The ARAM footer now uses the same gold `CTkSwitch` and
+  spacing (`SPACING_MD`/`SPACING_SM`), and both windows share `FOOTER_H = 44`.
+  `tests/test_list_window_chrome.py::test_footers_match`.
 - [ ] 55. **P3 Toggle side in the Friend Auto-Join editor** — "VIP Invites Only" puts its switch
   left of the label, while "Show Icon on Main Page" above it (and every other toggle row) puts
   it on the right.
