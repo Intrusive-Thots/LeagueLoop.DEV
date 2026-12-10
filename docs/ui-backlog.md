@@ -181,9 +181,28 @@ Priority order. #23 stays parked.
   a switch; footers were 36 vs 44px. The ARAM footer now uses the same gold `CTkSwitch` and
   spacing (`SPACING_MD`/`SPACING_SM`), and both windows share `FOOTER_H = 44`.
   `tests/test_list_window_chrome.py::test_footers_match`.
-- [ ] 55. **P3 Toggle side in the Friend Auto-Join editor** — "VIP Invites Only" puts its switch
+- [x] 55. **P3 Toggle side in the Friend Auto-Join editor** — "VIP Invites Only" put its switch
   left of the label, while "Show Icon on Main Page" above it (and every other toggle row) puts
-  it on the right.
+  it on the right. New `AutomationEditor._toggle_row` (bold label left, gold switch right,
+  label click flips the switch) now builds Show Icon, VIP Invites Only and the editor's
+  Respect Teammate Hovers row. `tests/test_automation_editor_chrome.py`.
+
+## Pass 11 audit (2026-12-10, whole app, offline fixtures)
+Re-rendered all five tabs, the "Match found" toast, the friend-list menu, About, the
+Auto Accept / Friend Auto-Join / Auto Honor / Auto Runes / Skip Stats / Auto Replays editors
+and both list windows under Xvfb (no LCU). Most of the app holds up after passes 1-10; two
+real issues found. The mini player did not map in the harness (1×1), so it is unreviewed.
+Priority order. #23 stays parked.
+
+- [x] 56. **P2 Automation editor frame open at the top** — the editor's 1px gold frame was
+  painted over by its header bar (packed edge to edge), so every automation editor showed gold
+  down the sides and bottom but none across the top — the same defect #51 fixed in the list
+  windows. Header now sits inside the frame (`FRAME_W` inset); the frame is a full rectangle.
+  `tests/test_automation_editor_chrome.py::test_header_sits_inside_gold_frame`.
+- [ ] 57. **P3 VIP list hint never shows** — the Friend Auto-Join "VIP Invite List" entry has
+  `placeholder_text="e.g. Faker, Doublelift..."`, but it is bound to a `textvariable`, and
+  CustomTkinter never draws a placeholder on a textvariable entry, so the empty field is a
+  blank box with no example of the expected format.
 
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
