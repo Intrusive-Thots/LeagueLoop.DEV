@@ -12,6 +12,7 @@ from PIL import Image  # type: ignore
 from utils.logger import Logger  # type: ignore
 from utils.path_utils import get_asset_path  # type: ignore
 from ui.components.factory import get_color, get_font, get_radius, make_button, make_card  # type: ignore
+from ui.components.hotkey_label import format_hotkey  # type: ignore
 from ui.ui_shared import CTkTooltip  # type: ignore
 from ui.components.game_tools.arena_tool import ArenaTool  # type: ignore
 from ui.components.game_tools.accounts_tool import AccountsTool  # type: ignore
@@ -386,7 +387,7 @@ class SidebarWidget(ctk.CTkFrame):
         )
         set_icon(self.btn_find_match, "play", "#0A1428", 12)
         self.btn_find_match.pack(fill="x", pady=0)
-        hk_find = self.config.get("hotkey_find_match", "ctrl+shift+f").upper()
+        hk_find = format_hotkey(self.config.get("hotkey_find_match", "ctrl+shift+f"))
         CTkTooltip(self.btn_find_match, f"Start or Cancel Matchmaking ({hk_find})")
 
         # ── Quick Automation Icons Bar (below Find Match) ──
@@ -452,7 +453,7 @@ class SidebarWidget(ctk.CTkFrame):
             height=BTN_HEIGHT,
             command=lambda: self.master._hotkey_launch_client() if hasattr(self.master, "_hotkey_launch_client") else None
         )
-        hk_launch = self.config.get("hotkey_launch_client", "ctrl+shift+l").upper()
+        hk_launch = format_hotkey(self.config.get("hotkey_launch_client", "ctrl+shift+l"))
         CTkTooltip(self.btn_launch_client, f"Open the Riot Client and start League ({hk_launch})")
         self.update_launch_client_visibility()
 

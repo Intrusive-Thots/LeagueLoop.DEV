@@ -5,6 +5,7 @@ import keyboard  # type: ignore
 
 from ui.ui_shared import CTkTooltip  # type: ignore
 from ui.components.factory import get_color, get_font  # type: ignore
+from ui.components.hotkey_label import format_hotkey  # type: ignore
 from ui.components.hover import apply_click_animation  # type: ignore
 from utils.logger import Logger
 
@@ -39,7 +40,7 @@ class HotkeyRecorder(ctk.CTkButton):
 
         super().__init__(
             master,  # type: ignore
-            text=initial_value or "Click to set",  # type: ignore
+            text=format_hotkey(initial_value) or "Click to set",  # type: ignore
             width=kwargs.pop("width", 140),  # type: ignore
             height=kwargs.pop("height", 28),  # type: ignore
             corner_radius=6,  # type: ignore
@@ -171,7 +172,7 @@ class HotkeyRecorder(ctk.CTkButton):
         if success:
             # Malcolm's Infusion: Satisfying success flash
             self.configure(
-                text=f" {self._hotkey_value}",
+                text=f" {format_hotkey(self._hotkey_value)}",
                 image=ctk_glyph("check", "#ffffff", 12), compound="left",
                 fg_color=get_color("colors.state.success", "#27AE60"),
                 text_color="#ffffff",
@@ -187,7 +188,7 @@ class HotkeyRecorder(ctk.CTkButton):
         if not self.winfo_exists():
             return
         self.configure(
-            text=self._hotkey_value or "Click to set",
+            text=format_hotkey(self._hotkey_value) or "Click to set",
             image=None,
             fg_color=get_color("colors.background.card"),
             text_color=get_color("colors.text.primary"),

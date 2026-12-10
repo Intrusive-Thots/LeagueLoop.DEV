@@ -3,6 +3,7 @@ import customtkinter as ctk  # type: ignore
 
 from ui.components.factory import get_color, get_font, get_radius, make_button, make_divider  # type: ignore
 from ui.ui_shared import CTkTooltip  # type: ignore
+from ui.components.hotkey_label import format_hotkey  # type: ignore
 from utils.logger import Logger
 
 CARD_PAD = 10
@@ -61,7 +62,7 @@ class SessionHeader(ctk.CTkFrame):
         style_power_button(self.btn_power_status, True)
         self.btn_power_status.grid(row=0, column=1, padx=(2, CARD_PAD), pady=(CARD_PAD, 2), sticky="e")
         
-        hk_auto = self.config.get("hotkey_toggle_automation", "ctrl+shift+a").upper()
+        hk_auto = format_hotkey(self.config.get("hotkey_toggle_automation", "ctrl+shift+a"))
         CTkTooltip(self.btn_power_status, f"Pause or resume all automations ({hk_auto})")
 
         # Time Label
