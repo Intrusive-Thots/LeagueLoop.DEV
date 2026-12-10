@@ -155,6 +155,31 @@ Rendered `ChampSwapBar` under Xvfb with ARAM: Mayhem, Ranked and Arena champ-sel
   #1A2332 well at the fixed 42px size; the name stays in the tooltip, and the well clears
   when the icon lands. `tests/test_champ_swap_bar_layout.py`.
 
+## Pass 9 audit (2026-12-10, whole app, offline fixtures, Xvfb renders of every tab/popup/toast/menu)
+Rendered Play, Loot, Accounts, Auto, Settings, the "Match found" toast, the friend-list menu,
+About, all five automation editors, ARAM Priority List and Auto-Ban List (no LCU). Single-context
+review: the design detector reads web markup only, so it does not apply to this Tk app.
+Priority order. #23 stays parked.
+
+- [x] 51. **P2 List windows framed on two sides only** — `aram_list_window.py` /
+  `ban_list_window.py` draw a 2px gold border on `outer_frame`, but the header and footer bars
+  were packed edge to edge and painted over it, so the frame showed as two gold stripes down
+  the body's left and right edges (a coloured side stripe, which the craft floor refuses) with
+  no top or bottom. Bars now sit inside the frame (`FRAME_W` inset), so it reads as one
+  rectangle. `tests/test_list_window_chrome.py`.
+- [x] 52. **P3 Red close next to Done** — both list windows had a red-outlined × beside "Done";
+  both just close the window (edits are already saved), but red reads as "discard changes".
+  The × is now the automation editor's quiet ghost close (muted glyph, no border, hover fill)
+  at the window corner, with Done to its left as the primary action.
+- [ ] 53. **P3 Raw hotkey strings** — Settings → Hotkeys shows the stored value as-is
+  ("ctrl+shift+l"). Display it as "Ctrl+Shift+L" (stored value unchanged).
+- [ ] 54. **P3 Checkbox vs toggle in sibling windows** — the ARAM list footer uses a checkbox
+  for "Auto-Add Played Champions", while the Auto-Ban footer and every other on/off setting use
+  a switch; footer heights also differ (36 vs 44px).
+- [ ] 55. **P3 Toggle side in the Friend Auto-Join editor** — "VIP Invites Only" puts its switch
+  left of the label, while "Show Icon on Main Page" above it (and every other toggle row) puts
+  it on the right.
+
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
     live highlight; loot opening/crafting results, item art, loot category icons; real

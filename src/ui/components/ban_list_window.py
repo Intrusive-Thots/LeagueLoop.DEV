@@ -50,6 +50,10 @@ def _get_league_client_rect():
     return None
 
 
+# Width of the gold window frame; header/footer bars sit inside it.
+FRAME_W = 2
+
+
 class BanListWindow(ctk.CTkToplevel):
     """Dedicated Auto-Ban champion list editor (icon grid + text search)."""
 
@@ -88,7 +92,7 @@ class BanListWindow(ctk.CTkToplevel):
         self.outer_frame = ctk.CTkFrame(
             self,
             fg_color="#0A1428",
-            border_width=2,
+            border_width=FRAME_W,
             border_color=get_color("colors.accent.gold", "#C8AA6E"),
             corner_radius=0,
         )
@@ -98,7 +102,7 @@ class BanListWindow(ctk.CTkToplevel):
         self.header = ctk.CTkFrame(
             self.outer_frame, fg_color="#121C2A", height=36, corner_radius=0
         )
-        self.header.pack(fill="x", side="top")
+        self.header.pack(fill="x", side="top", padx=FRAME_W, pady=(FRAME_W, 0))
         self.header.pack_propagate(False)
 
         ctk.CTkLabel(
@@ -107,6 +111,22 @@ class BanListWindow(ctk.CTkToplevel):
             font=get_font("body", "bold"),
             text_color=get_color("colors.accent.gold", "#C8AA6E"),
         ).pack(side="left", padx=12)
+
+        # Window-corner close: a quiet ghost like the automation editor's.
+        # It only closes (same as Done), so it carries no red "discard" colour.
+        self.btn_close = ctk.CTkButton(
+            self.header,
+            text="",
+            image=ctk_glyph("close", get_color("colors.text.muted", "#8A93A0"), 14),
+            width=28,
+            height=28,
+            corner_radius=14,
+            fg_color="transparent",
+            hover_color=get_color("colors.state.hover", "#1A2332"),
+            command=self._on_close,
+            cursor="hand2",
+        )
+        self.btn_close.pack(side="right", padx=(0, 6))
 
         self.btn_done = ctk.CTkButton(
             self.header,
@@ -123,25 +143,8 @@ class BanListWindow(ctk.CTkToplevel):
             command=self._on_close,
             cursor="hand2",
         )
-        self.btn_done.pack(side="right", padx=(4, 8))
+        self.btn_done.pack(side="right", padx=(0, 4))
 
-        self.btn_close = ctk.CTkButton(
-            self.header,
-            text="",
-            image=ctk_glyph("close", "#FF4655", 12),
-            width=28,
-            height=26,
-            corner_radius=4,
-            font=get_font("body", "bold"),
-            fg_color="transparent",
-            text_color="#FF4655",
-            hover_color="#3A1924",
-            border_width=1,
-            border_color="#5A2030",
-            command=self._on_close,
-            cursor="hand2",
-        )
-        self.btn_close.pack(side="right", padx=4)
 
         self.body_frame = ctk.CTkFrame(self.outer_frame, fg_color="transparent")
         self.body_frame.pack(fill="both", expand=True, padx=8, pady=(4, 4))
@@ -158,7 +161,7 @@ class BanListWindow(ctk.CTkToplevel):
 
         # Ban-specific options footer
         opts = ctk.CTkFrame(self.outer_frame, fg_color="#121C2A", height=44, corner_radius=0)
-        opts.pack(fill="x", side="bottom")
+        opts.pack(fill="x", side="bottom", padx=FRAME_W, pady=(0, FRAME_W))
         opts.pack_propagate(False)
 
         self._respect_hovers_var = ctk.BooleanVar(
