@@ -1,0 +1,67 @@
+"""Queue-mode menu (#60): styled like the friend-list menu, no fake header
+row, a check on the current mode, and it opens under the mode label."""
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+
+class _Config(dict):
+    def get(self, key, default=None):
+        return dict.get(self, key, default)
+
+
+class ModeMenuTests(unittest.TestCase):
+    def _open(self, mode="ARAM"):
+        try:
+            import customtkinter as ctk
+            root = ctk.CTk()
+        except Exception as exc:
+            raise unittest.SkipTest("no display available: %s" % exc)
+        self.addCleanup(root.destroy)
+        from ui.components.session_header import SessionHeader
+        self.chosen = []
+        hdr = SessionHeader(root, _Config(), self.chosen.append, lambda: None, initial_mode=mode)
+        hdr.pack()
+        root.update()
+        with mock.patch("tkinter.Menu.tk_popup") as popup:
+            hdr._show_mode_menu(None)
+        self.popup = popup
+        return hdr, hdr._mode_menu
+
+    def _labels(self, menu):
+        return [menu.entrycget(i, "label").strip() for i in range(menu.index("end") + 1)]
+
+    def test_no_fake_header_row(self):
+        _hdr, menu = self._open()
+        self.assertEqual(self._labels(menu), ["ARAM", "ARAM Mayhem"])
+        for i in range(menu.index("end") + 1):
+            self.assertEqual(menu.type(i), "command")
+            self.assertEqual(menu.entrycget(i, "state"), "normal")
+            self.assertNotIn("─", menu.entrycget(i, "label"))
+
+    def test_current_mode_is_checked(self):
+        _hdr, menu = self._open("ARAM Mayhem")
+        self.assertEqual(menu._ll_current, "ARAM Mayhem")
+        self.assertEqual(menu.entrycget(1, "image"), str(menu._ll_check))
+        self.assertEqual(menu.entrycget(0, "image"), str(menu._ll_blank))
+
+    def test_matches_friend_menu_style(self):
+        _hdr, menu = self._open()
+        self.assertEqual(str(menu.cget("bg")), "#1E2832")
+        self.assertEqual(str(menu.cget("activebackground")), "#2A3644")
+        self.assertEqual(int(str(menu.cget("borderwidth"))), 1)
+
+    def test_opens_under_label_and_picks_mode(self):
+        hdr, menu = self._open()
+        x, y = self.popup.call_args[0]
+        self.assertEqual(x, hdr.queue_label.winfo_rootx())
+        self.assertGreaterEqual(y, hdr.queue_label.winfo_rooty() + hdr.queue_label.winfo_height())
+        menu.invoke(1)
+        self.assertEqual(self.chosen, ["ARAM Mayhem"])
+
+
+if __name__ == "__main__":
+    unittest.main()

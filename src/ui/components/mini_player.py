@@ -4,6 +4,10 @@ from ui.components.factory import get_color, get_font # type: ignore
 from ui.ui_shared import CTkTooltip # type: ignore
 from utils.logger import Logger
 
+# 1px gold edge, like the automation editors and list windows (#51/#56): the
+# mini player floats topmost over League's dark client art and needs an edge.
+FRAME_W = 1
+
 class MiniPlayer(ctk.CTkToplevel):
     def __init__(self, master, config=None, **kwargs):
         super().__init__(master, **kwargs)
@@ -25,15 +29,24 @@ class MiniPlayer(ctk.CTkToplevel):
         self.withdraw()
 
     def _build_ui(self):
+        self.outer_frame = ctk.CTkFrame(
+            self,
+            fg_color=get_color("colors.background.card"),
+            border_width=FRAME_W,
+            border_color=get_color("colors.accent.gold", "#C8AA6E"),
+            corner_radius=0,
+        )
+        self.outer_frame.pack(fill="both", expand=True)
+
         self.lbl_status = ctk.CTkLabel(
-            self, text="Queue idle",
+            self.outer_frame, text="Queue idle",
             font=get_font("body", "bold"),
             text_color=get_color("colors.text.primary")
         )
         self.lbl_status.pack(side="left", padx=16)
 
         self.btn_close = ctk.CTkButton(
-            self, text="", image=ctk_glyph("close", get_color("colors.text.muted"), 14), width=30, height=30,
+            self.outer_frame, text="", image=ctk_glyph("close", get_color("colors.text.muted"), 14), width=30, height=30,
             fg_color="transparent",
             text_color=get_color("colors.text.muted"),
             hover_color=get_color("colors.state.hover"),
@@ -43,7 +56,7 @@ class MiniPlayer(ctk.CTkToplevel):
         CTkTooltip(self.btn_close, "Hide Compact Tracker")
         
         self.btn_restore = ctk.CTkButton(
-            self, text="", image=ctk_glyph("launch", get_color("colors.text.muted"), 14), width=30, height=30,
+            self.outer_frame, text="", image=ctk_glyph("launch", get_color("colors.text.muted"), 14), width=30, height=30,
             fg_color="transparent",
             text_color=get_color("colors.text.muted"),
             hover_color=get_color("colors.state.hover"),
