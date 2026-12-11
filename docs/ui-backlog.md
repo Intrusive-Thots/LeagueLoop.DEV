@@ -199,10 +199,33 @@ Priority order. #23 stays parked.
   down the sides and bottom but none across the top — the same defect #51 fixed in the list
   windows. Header now sits inside the frame (`FRAME_W` inset); the frame is a full rectangle.
   `tests/test_automation_editor_chrome.py::test_header_sits_inside_gold_frame`.
-- [ ] 57. **P3 VIP list hint never shows** — the Friend Auto-Join "VIP Invite List" entry has
+- [x] 57. **P3 VIP list hint never shows** — the Friend Auto-Join "VIP Invite List" entry has
   `placeholder_text="e.g. Faker, Doublelift..."`, but it is bound to a `textvariable`, and
   CustomTkinter never draws a placeholder on a textvariable entry, so the empty field is a
-  blank box with no example of the expected format.
+  blank box with no example of the expected format. The entry is now unbound: the saved list
+  is inserted directly and read back through a small `_EntryValue` on save (an empty field
+  saves "", never the hint); the hint uses `colors.text.muted` (≈5.3:1).
+  `tests/test_vip_list_placeholder.py`.
+
+## Pass 12 audit (2026-12-11, whole app incl. mini player, offline fixtures)
+Re-rendered all five tabs, the "Match found" toast, the friend-list menu, About, the Auto
+Accept / Friend Auto-Join / Auto Honor / Auto Runes / Skip Stats editors and — for the first
+time — the mini player (compact tracker). The harness now shows it the way `main.py`'s
+orb/compact path does (`update_state` + `show()`; it starts withdrawn, hence the old 1×1).
+Tabs, editors, toast and menu hold up after passes 1-11; the two real issues are both in the
+mini player. Priority order. #23 stays parked.
+
+- [x] 58. **P2 Mini player shows raw LCU phase** — the compact tracker printed the gameflow
+  string as-is: "Phase: ChampSelect", "Phase: None", "Phase: WaitingForStats", while the
+  sidebar header says "Champ select" / "Queue idle" / "Post-game". New
+  `ui/components/phase_label.py` maps every phase to the header's words and colours (Match
+  found green, Game disconnected red) and humanises unknown phases; the mini player uses it.
+  `tests/test_phase_label.py`.
+- [ ] 59. **P3 Mini player has no edge** — it is a frameless (`overrideredirect`) 400×60
+  `background.card` slab with no border, floated topmost over the League client, so its edge
+  disappears against dark client art; every other floating LeagueLoop window (automation
+  editors, list windows) now carries the 1px gold frame (#51/#56). Wrap its content in a frame
+  with the same gold border.
 
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
