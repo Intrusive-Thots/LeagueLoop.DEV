@@ -65,3 +65,26 @@ class ModeMenuTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModeLabelChevronTests(unittest.TestCase):
+    """#61: the mode label carries a drawn chevron so the menu is discoverable."""
+
+    def test_label_has_chevron_right_of_text(self):
+        try:
+            import customtkinter as ctk
+            root = ctk.CTk()
+        except Exception as exc:
+            raise unittest.SkipTest("no display available: %s" % exc)
+        self.addCleanup(root.destroy)
+        from ui.components.session_header import SessionHeader
+        hdr = SessionHeader(root, _Config(), lambda m: None, lambda: None, initial_mode="ARAM")
+        hdr.pack()
+        root.update()
+        self.assertIsNotNone(hdr.queue_label.cget("image"))
+        self.assertEqual(hdr.queue_label.cget("compound"), "right")
+        # The chevron survives a mode change and the text stays the bare mode
+        # name (the menu reads it to tick the current mode).
+        hdr.set_queue_mode("ARAM Mayhem")
+        self.assertEqual(hdr.queue_label.cget("text"), "ARAM Mayhem")
+        self.assertIsNotNone(hdr.queue_label.cget("image"))

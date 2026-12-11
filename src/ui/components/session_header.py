@@ -44,6 +44,16 @@ class SessionHeader(ctk.CTkFrame):
             anchor="w",
             cursor="hand2"
         )
+        # A drawn gold chevron right of the mode name says "this opens a
+        # menu" (#61); it is part of the label, so clicking either opens it.
+        try:
+            from ui.components.glyphs import ctk_glyph
+            self.queue_label.configure(
+                image=ctk_glyph("chev_down", get_color("colors.accent.gold", "#C8AA6E"), 12),
+                compound="right",
+            )
+        except Exception as exc:
+            Logger.debug("SessionHeader", "mode chevron unavailable", exc=exc)
         self.queue_label.grid(row=0, column=0, padx=(CARD_PAD, 2), pady=(CARD_PAD, 2), sticky="w")
         self.queue_label.bind("<Button-1>", self._show_mode_menu)
 
