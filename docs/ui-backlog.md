@@ -221,11 +221,38 @@ mini player. Priority order. #23 stays parked.
   `ui/components/phase_label.py` maps every phase to the header's words and colours (Match
   found green, Game disconnected red) and humanises unknown phases; the mini player uses it.
   `tests/test_phase_label.py`.
-- [ ] 59. **P3 Mini player has no edge** — it is a frameless (`overrideredirect`) 400×60
+- [x] 59. **P3 Mini player has no edge** — it was a frameless (`overrideredirect`) 400×60
   `background.card` slab with no border, floated topmost over the League client, so its edge
-  disappears against dark client art; every other floating LeagueLoop window (automation
-  editors, list windows) now carries the 1px gold frame (#51/#56). Wrap its content in a frame
-  with the same gold border.
+  disappeared against dark client art. Its content now sits in an `outer_frame` with the same
+  1px gold border (`FRAME_W = 1`, square corners) as the automation editors and list windows
+  (#51/#56); drag still works from anywhere (toplevel bindings). Pass 13.
+  `tests/test_mini_player_frame.py`.
+
+## Pass 13 audit (2026-12-11, whole app incl. queue-mode menu, offline fixtures)
+Re-rendered all five tabs, the "Match found" toast, the friend-list menu, About, the Auto
+Accept / Friend Auto-Join / Auto Honor / Auto Runes / Skip Stats / Auto Replays editors, the
+mini player and — for the first time — the session header's queue-mode menu (click "ARAM";
+the harness had never posted it). Tabs, editors, toast and friend menu hold up after passes
+1-12. (About has no frame in Xvfb only because there is no window manager; it is a normal
+decorated window on Windows, so not an issue.) Priority order. #23 stays parked.
+
+- [x] 60. **P2 Queue-mode menu is the one unpolished menu** — it opened at the pointer with a
+  hard-coded `Segoe UI 9` style that matched nothing else (gold-filled hover, no edge), a fake
+  disabled "── ARAM ──" header row drawn with box-drawing characters (Tk ignores `foreground`
+  on disabled entries, so the intended gold rendered grey) that only repeated the first item,
+  and no mark on the selected mode. Now styled like the friend-list menu (card surface,
+  `#2A3644` hover, 1px edge, Inter 12px), header row removed, a drawn gold check marks the
+  current mode (blank of the same size keeps labels aligned), and it opens directly under the
+  mode label. `tests/test_mode_menu.py`.
+- [ ] 61. **P3 Mode label has no affordance** — "ARAM" in the session header opens the mode
+  menu, but it is plain gold text; only the hand cursor hints it is clickable, so the mode
+  switch is undiscoverable. Add a small drawn `chev_down` glyph right of the label (the
+  glyph already exists in `glyphs.py`), same gold, clicking either opens the menu.
+- [ ] 62. **P3 Auto tab master card out of line** — the "All automations" card is packed
+  with `padx=0` and no border, while the QUEUE / CHAMP SELECT / POST-GAME group cards below
+  use `padx=CARD_PAD` and a 1px `#1E2838` border, so the master card is 10px wider on each
+  side and its toggle sits ~9px right of the column of row toggles beneath it. Give it the
+  group cards' inset and border so the cards and toggles line up.
 
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
