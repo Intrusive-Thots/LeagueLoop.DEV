@@ -26,7 +26,7 @@ class MiniPlayer(ctk.CTkToplevel):
 
     def _build_ui(self):
         self.lbl_status = ctk.CTkLabel(
-            self, text="Idle",
+            self, text="Queue idle",
             font=get_font("body", "bold"),
             text_color=get_color("colors.text.primary")
         )
@@ -67,7 +67,9 @@ class MiniPlayer(ctk.CTkToplevel):
 
     def update_state(self, phase: str):
         try:
-            self.lbl_status.configure(text=f"Phase: {phase}")
+            from ui.components.phase_label import phase_label
+            text, color = phase_label(phase)
+            self.lbl_status.configure(text=text, text_color=color)
         except Exception as exc:
             Logger.debug("MiniPlayer", "update_state suppressed an error", exc=exc)
 

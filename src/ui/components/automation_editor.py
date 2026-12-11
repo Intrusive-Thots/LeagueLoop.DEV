@@ -30,6 +30,20 @@ def _wrapped_lines(text, measure, width):
 FORM_WRAP = 300
 
 
+class _EntryValue:
+    """Read-only ``get()`` view of a CTkEntry, standing in for a StringVar.
+
+    Lets an entry keep its placeholder (which CustomTkinter drops for entries bound
+    to a textvariable) while the save path still calls ``.get()``.
+    """
+
+    def __init__(self, entry):
+        self._entry = entry
+
+    def get(self) -> str:
+        return self._entry.get()
+
+
 class AutomationEditor(ctk.CTkToplevel):
     """Modal popup for editing automation-specific parameters."""
 
@@ -319,16 +333,24 @@ class AutomationEditor(ctk.CTkToplevel):
             font=get_font("body", "bold"), text_color=get_color("colors.text.primary")
         ).pack(anchor="w", pady=(0, 4))
 
-        self._vip_list_var = ctk.StringVar(value=self.config.get("vip_invite_list", ""))
+        # No textvariable: CustomTkinter never draws placeholder_text on an entry
+        # bound to one, so the example hint would never show (#57). The saved list
+        # is inserted directly and read back through _EntryValue on save; get()
+        # returns "" while the placeholder is showing.
         entry = ctk.CTkEntry(
             self.form,
-            textvariable=self._vip_list_var,
             placeholder_text="e.g. Faker, Doublelift...",
+            placeholder_text_color=get_color("colors.text.muted"),
             font=get_font("body"),
             fg_color=get_color("colors.background.card"),
             text_color=get_color("colors.text.primary"),
             border_color=get_color("colors.border.subtle")
         )
+        saved_vips = str(self.config.get("vip_invite_list", "") or "")
+        if saved_vips:
+            entry.insert(0, saved_vips)
+        self._vip_list_entry = entry
+        self._vip_list_var = _EntryValue(entry)
         entry.pack(fill="x", pady=(0, 16))
 
         ctk.CTkLabel(
