@@ -244,15 +244,23 @@ decorated window on Windows, so not an issue.) Priority order. #23 stays parked.
   `#2A3644` hover, 1px edge, Inter 12px), header row removed, a drawn gold check marks the
   current mode (blank of the same size keeps labels aligned), and it opens directly under the
   mode label. `tests/test_mode_menu.py`.
-- [ ] 61. **P3 Mode label has no affordance** — "ARAM" in the session header opens the mode
-  menu, but it is plain gold text; only the hand cursor hints it is clickable, so the mode
-  switch is undiscoverable. Add a small drawn `chev_down` glyph right of the label (the
-  glyph already exists in `glyphs.py`), same gold, clicking either opens the menu.
-- [ ] 62. **P3 Auto tab master card out of line** — the "All automations" card is packed
-  with `padx=0` and no border, while the QUEUE / CHAMP SELECT / POST-GAME group cards below
-  use `padx=CARD_PAD` and a 1px `#1E2838` border, so the master card is 10px wider on each
-  side and its toggle sits ~9px right of the column of row toggles beneath it. Give it the
-  group cards' inset and border so the cards and toggles line up.
+- [x] 61. **P3 Mode label has no affordance** — "ARAM" in the session header opens the mode
+  menu, but it was plain gold text; only the hand cursor hinted it was clickable. The label
+  now carries the drawn gold `chev_down` glyph (12px, `compound="right"`), so it is part of
+  the label: clicking the name or the chevron opens the menu, and the label text stays the
+  bare mode name the menu reads to tick the current mode. Pass 14.
+  `tests/test_mode_menu.py::ModeLabelChevronTests`.
+- [x] 62. **P3 Auto tab master card out of line** — the "All automations" card was packed
+  with `padx=0` and no border, so it was 10px wider each side than the QUEUE / CHAMP SELECT /
+  POST-GAME cards. It now has their `padx=CARD_PAD` inset and 1px `#1E2838` edge. The switch
+  was also out of the toggle column because its canvas was 48x24 while the track is drawn at
+  32x16 (16px of blank canvas on the right); it now uses the default 32x16 canvas with the
+  rows' 8px inset, so its right edge matches the row toggles, and the text column uses the
+  rows' 8px icon inset with `pady=1` so it no longer covers the card's top/bottom edge.
+  Pass 14. `tests/test_master_card_alignment.py`.
+
+Pass 14 (2026-12-11): #61 and #62 closed; only #23 (live client) remains, so the next pass
+should run a fresh whole-app critique/audit.
 
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
