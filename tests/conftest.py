@@ -15,8 +15,6 @@ import os
 import sys
 import threading
 
-import pytest
-
 # Ensure Tk/Tcl libraries in base Python are located properly in virtual environments.
 _base_tcl = os.path.join(sys.base_prefix, "tcl", "tcl8.6").replace("\\", "/")
 _base_tk = os.path.join(sys.base_prefix, "tcl", "tk8.6").replace("\\", "/")
@@ -112,15 +110,6 @@ def _stop_ctk_windows_polling():
 
 
 _stop_ctk_windows_polling()
-
-
-def pytest_collection_modifyitems(config, items):
-    """Temporary: find which later UI test leaves Tk unable to build a scroller."""
-    skip = pytest.mark.skip(reason="bisect windows access violation")
-    banned = ("test_mini_player_frame.py", "test_mode_menu.py", "test_phase_label.py")
-    for item in items:
-        if any(name in item.nodeid for name in banned):
-            item.add_marker(skip)
 
 
 def pytest_sessionfinish(session, exitstatus):

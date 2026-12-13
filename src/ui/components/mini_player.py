@@ -78,6 +78,20 @@ class MiniPlayer(ctk.CTkToplevel):
         y = self.winfo_y() - self._drag_data["y"] + event.y
         self.geometry(f"+{x}+{y}")
 
+    def destroy(self):
+        """Drop the topmost borderless window before Tcl tears the parent down.
+
+        On Windows an overrideredirect Toplevel that is still topmost leaves
+        a HWND behind. The next scrollable frame in the process then
+        access-violates.
+        """
+        try:
+            self.attributes("-topmost", False)
+            self.withdraw()
+        except Exception as exc:
+            Logger.debug("MiniPlayer", "release topmost window failed", exc=exc)
+        super().destroy()
+
     def update_state(self, phase: str):
         try:
             from ui.components.phase_label import phase_label

@@ -48,6 +48,7 @@ class MiniPlayerPhaseTests(unittest.TestCase):
         self.addCleanup(root.destroy)
         from ui.components.mini_player import MiniPlayer
         mp = MiniPlayer(root)
+        self.addCleanup(mp.destroy)
         mp.update_state("ChampSelect")
         self.assertEqual(mp.lbl_status.cget("text"), "Champ select")
         mp.update_state("None")

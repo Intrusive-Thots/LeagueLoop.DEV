@@ -28,8 +28,10 @@ class ModeMenuTests(unittest.TestCase):
         root.update()
         with mock.patch("tkinter.Menu.tk_popup") as popup:
             hdr._show_mode_menu(None)
+        menu = hdr._mode_menu
+        self.addCleanup(menu.destroy)
         self.popup = popup
-        return hdr, hdr._mode_menu
+        return hdr, menu
 
     def _labels(self, menu):
         return [menu.entrycget(i, "label").strip() for i in range(menu.index("end") + 1)]

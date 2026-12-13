@@ -18,6 +18,7 @@ class MiniPlayerFrameTests(unittest.TestCase):
         self.addCleanup(root.destroy)
         from ui.components.mini_player import MiniPlayer
         mp = MiniPlayer(root)
+        self.addCleanup(mp.destroy)
         root.update_idletasks()
         return mp
 
