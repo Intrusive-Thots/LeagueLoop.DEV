@@ -5,6 +5,7 @@ import customtkinter as ctk  # type: ignore
 from ui.components.scroll_autohide import autohide_scrollbar
 from ui.components.glyphs import ctk_glyph, set_icon
 import os
+import sys
 import threading
 import time
 from PIL import Image  # type: ignore
@@ -14,6 +15,14 @@ def _suite_trace(msg: str) -> None:
     path = os.environ.get("LEAGUELOOP_TRACE_FILE")
     if not path:
         return
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+            gdi = ctypes.windll.user32.GetGuiResources(
+                ctypes.windll.kernel32.GetCurrentProcess(), 0)
+            msg = msg + " gdi=" + str(gdi)
+        except Exception:
+            pass
     try:
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(msg + "\n")
@@ -405,6 +414,7 @@ class SidebarWidget(ctk.CTkFrame):
         self.btn_find_match.pack(fill="x", pady=0)
         hk_find = format_hotkey(self.config.get("hotkey_find_match", "ctrl+shift+f"))
         CTkTooltip(self.btn_find_match, f"Start or Cancel Matchmaking ({hk_find})")
+        _suite_trace("sidebar after-find-match")
 
         # ── Quick Automation Icons Bar (below Find Match) ──
         self.quick_icon_bar = ctk.CTkFrame(
@@ -490,6 +500,7 @@ class SidebarWidget(ctk.CTkFrame):
         apply_smooth_scroll(self.automations_scroll)
 
         # ── Master On/Off Switch ──
+        _suite_trace("sidebar before-master")
         self.master_switch_frame = ctk.CTkFrame(
             self.automations_scroll, fg_color=get_color("colors.background.card", "#1E2328"),
             corner_radius=get_radius("md"), height=48,
@@ -528,6 +539,7 @@ class SidebarWidget(ctk.CTkFrame):
             bg_color=get_color("colors.background.card", "#1E2328")
         )
         self._master_toggle.pack(side="right", padx=8)
+        _suite_trace("sidebar after-master")
 
         TOGGLE_ROW_HEIGHT = 28
 
@@ -732,6 +744,7 @@ class SidebarWidget(ctk.CTkFrame):
         self.row_champ_swap_button.pack(fill="x", pady=(INNER_GAP, 0))
 
         # REPLAYS
+        _suite_trace("sidebar before-replays")
         # Opt-in. The client only keeps a replay until the patch changes, and
         # ARAM: Mayhem games aren't in Riot's match API, so the .rofl is the
         # timeline. The download itself happens after the match, in ReplaySaver.
