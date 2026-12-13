@@ -48,13 +48,13 @@ def _photo_finalizer_owner(image):
 
 
 def _release_photos_for_interpreter(tk):
-    """Delete PIL photo images while *tk* is still alive.
+    """Stop PIL photo finalizers from calling into a dead Tcl interpreter.
 
-    ImageTk.PhotoImage.__del__ calls back into Tcl. CustomTkinter glyphs,
-    drawn chevrons, and menu checks keep those photos on widgets. The tests
-    destroy the window and drop the widgets later, on the cyclic GC. On
-    Windows that callback access-violates once the interpreter is gone.
-    Clearing the photo name makes the finalizer a no-op.
+    ImageTk.PhotoImage.__del__ always calls ``image delete``, and it only
+    skips that call when the photo's ``name`` attribute is missing. Setting
+    the name to None still enters Tcl. On Windows that access-violates once
+    the test window is gone and a later GC collects the glyph, chevron, or
+    menu check. Deleting the attribute makes the finalizer return immediately.
     """
     import gc
 
@@ -75,17 +75,14 @@ def _release_photos_for_interpreter(tk):
         if not isinstance(obj, kinds):
             continue
         photo = _photo_finalizer_owner(obj)
-        if photo is None or getattr(photo, "tk", None) is not tk:
+        if photo is None:
             continue
-        name = getattr(photo, "name", None)
-        if not name:
+        # Only images that belong to the interpreter being destroyed.
+        # Others are still on screen.
+        if tk is not None and getattr(photo, "tk", None) is not tk:
             continue
         try:
-            photo.tk.call("image", "delete", name)
-        except Exception:
-            pass
-        try:
-            photo.name = None
+            del photo.name
         except Exception:
             pass
 
@@ -123,7 +120,12 @@ def _stop_ctk_windows_polling():
             _release_photos_for_interpreter(self.tk)
         except Exception:
             pass
-        return original_destroy(self, *args, **kwargs)
+        result = original_destroy(self, *args, **kwargs)
+        try:
+            _release_photos_for_interpreter(getattr(self, "tk", None))
+        except Exception:
+            pass
+        return result
 
     tkinter.Tk.destroy = _destroy
 
