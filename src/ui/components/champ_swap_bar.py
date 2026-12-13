@@ -544,17 +544,30 @@ def _ride(button, label):
 
     def enter(_event=None):
         button._on_enter()
+        # 5.2.2 does not track this. 6.0 sets it inside _on_enter. The row
+        # test and pressed-state restore both read it while the pointer is here.
+        button._mouse_inside = True
         lit(True)
 
     def leave(_event=None):
         button._on_leave()
+        button._mouse_inside = False
         lit(False)
+
+    def release(_event=None):
+        # 6.0 fires the command from _on_release, and only while the pointer
+        # is still inside. 5.2.2 has no _on_release; invoke() is that click.
+        handler = getattr(button, "_on_release", None)
+        if callable(handler):
+            handler()
+        else:
+            button.invoke()
 
     try:
         label.configure(cursor=_HAND)
         label.bind("<Enter>", enter)
         label.bind("<Leave>", leave)
-        label.bind("<ButtonRelease-1>", lambda _e: button._on_release())
+        label.bind("<ButtonRelease-1>", release)
         button.bind("<Enter>", lambda _e: lit(True), add="+")
         button.bind("<Leave>", lambda _e: lit(False), add="+")
     except Exception as exc:
