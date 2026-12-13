@@ -98,6 +98,23 @@ def _stop_ctk_windows_polling():
     if getattr(tkinter.PhotoImage, "__del__", None):
         tkinter.PhotoImage.__del__ = _silent_photo_del
 
+    # CTkScrollbar._draw ends with update_idletasks() while the scrollable
+    # frame is still half-built. After enough windows, that idle pass on
+    # Windows walks a dead binding and access-violates. Drawing still happens;
+    # the idle flush does not.
+    import customtkinter.windows.widgets.ctk_scrollbar as _ctk_scrollbar
+    _real_draw = _ctk_scrollbar.CTkScrollbar._draw
+
+    def _draw_without_idle(self, no_color_updates=False):
+        canvas_update = self._canvas.update_idletasks
+        self._canvas.update_idletasks = lambda: None
+        try:
+            return _real_draw(self, no_color_updates=no_color_updates)
+        finally:
+            self._canvas.update_idletasks = canvas_update
+
+    _ctk_scrollbar.CTkScrollbar._draw = _draw_without_idle
+
 
 _stop_ctk_windows_polling()
 
