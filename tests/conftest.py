@@ -131,6 +131,21 @@ def _stop_ctk_windows_polling():
 
     tkinter.Misc.bind_all = _bind_all
 
+    def _trace_init(cls, label):
+        original = cls.__init__
+
+        def _init(self, *args, **kwargs):
+            _suite_trace("ctor " + label)
+            return original(self, *args, **kwargs)
+
+        cls.__init__ = _init
+
+    import customtkinter as _ctk
+    _trace_init(tkinter.Canvas, "tk.Canvas")
+    _trace_init(_ctk.CTkScrollbar, "CTkScrollbar")
+    _trace_init(_ctk.CTkScrollableFrame, "CTkScrollableFrame")
+    _trace_init(_ctk.CTkFrame, "CTkFrame")
+
     original_destroy = tkinter.Tk.destroy
 
     def _destroy(self, *args, **kwargs):
