@@ -422,6 +422,7 @@ class SidebarWidget(ctk.CTkFrame):
             fg_color="transparent"
         )
         self.quick_icon_bar.pack(fill="x", pady=(8, 4))
+        _suite_trace("sidebar after-quick-icons")
 
         # ── Quick Actions Row (2-column grid, fixed height) ──
         self.quick_actions_frame = ctk.CTkFrame(
@@ -469,6 +470,7 @@ class SidebarWidget(ctk.CTkFrame):
         )
         set_icon(self.play_again_button, "refresh", "#0A1428", 13)
         CTkTooltip(self.play_again_button, "Return to lobby and play again")
+        _suite_trace("sidebar after-play-again")
 
         # ── Launch Client ──
         self.btn_launch_client = make_button(
@@ -482,10 +484,12 @@ class SidebarWidget(ctk.CTkFrame):
         hk_launch = format_hotkey(self.config.get("hotkey_launch_client", "ctrl+shift+l"))
         CTkTooltip(self.btn_launch_client, f"Open the Riot Client and start League ({hk_launch})")
         self.update_launch_client_visibility()
+        _suite_trace("sidebar after-launch")
 
         # (Divider removed — card containers provide visual separation)
 
         # ── Automations Tab Content (Scrollable) ──
+        _suite_trace("sidebar before-scroll-frame")
         self.automations_scroll = ctk.CTkScrollableFrame(
             self.main_body, fg_color="transparent",
             scrollbar_button_color=get_color("colors.text.disabled"),
@@ -498,6 +502,7 @@ class SidebarWidget(ctk.CTkFrame):
         except Exception as exc:
             Logger.debug("AppSidebar", "_setup_ui suppressed an error", exc=exc)
         apply_smooth_scroll(self.automations_scroll)
+        _suite_trace("sidebar after-scroll")
 
         # ── Master On/Off Switch ──
         _suite_trace("sidebar before-master")
