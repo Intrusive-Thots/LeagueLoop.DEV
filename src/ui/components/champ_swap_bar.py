@@ -78,7 +78,8 @@ class ChampSwapBar(ctk.CTkFrame):
         self._icons = []
 
         if os.environ.get("LEAGUELOOP_SIDEBAR_TRACE"):
-            print("LL-MARK swap-bar-init", flush=True)
+            sys.__stdout__.write("LL-MARK swap-bar-init\n")
+            sys.__stdout__.flush()
         self.toggle = ctk.CTkButton(
             self,
             text="No champion yet",
