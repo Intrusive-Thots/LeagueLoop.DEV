@@ -5,31 +5,10 @@ import customtkinter as ctk  # type: ignore
 from ui.components.scroll_autohide import autohide_scrollbar
 from ui.components.glyphs import ctk_glyph, set_icon
 import os
-import sys
 import threading
 import time
 from PIL import Image  # type: ignore
 
-
-def _suite_trace(msg: str) -> None:
-    path = os.environ.get("LEAGUELOOP_TRACE_FILE")
-    if not path:
-        return
-    if sys.platform.startswith("win"):
-        try:
-            import ctypes
-            gdi = ctypes.windll.user32.GetGuiResources(
-                ctypes.windll.kernel32.GetCurrentProcess(), 0)
-            msg = msg + " gdi=" + str(gdi)
-        except Exception:
-            pass
-    try:
-        with open(path, "a", encoding="utf-8") as handle:
-            handle.write(msg + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-    except Exception:
-        pass
 
 from utils.logger import Logger  # type: ignore
 from utils.path_utils import get_asset_path  # type: ignore
@@ -102,7 +81,6 @@ class SidebarWidget(ctk.CTkFrame):
     ACTION_LOG_IDLE = "No recent actions"
 
     def _setup_ui(self):
-        _suite_trace("sidebar setup-ui")
         # ── Header / Drag Area ──
         self.header = ctk.CTkFrame(self, fg_color="transparent", height=32)
         self.header.pack(fill="x", pady=(SPACING_XS, SPACING_XS), padx=CARD_PAD)
@@ -379,7 +357,6 @@ class SidebarWidget(ctk.CTkFrame):
 
         # Under the match type: your champion, then teammates and the bench.
         # Stays unpacked until champ select, and only if the setting is on.
-        _suite_trace("sidebar before-swap-bar")
         from ui.components.champ_swap_bar import ChampSwapBar
         self.champ_swap_bar = ChampSwapBar(
             self.main_body,
@@ -388,7 +365,6 @@ class SidebarWidget(ctk.CTkFrame):
             assets=self.assets,
             before=self.action_container,
         )
-        _suite_trace("sidebar after-swap-bar")
 
         self.btn_frame = ctk.CTkFrame(self.action_container, fg_color="transparent")
         self.btn_frame.pack(fill="x", padx=CARD_PAD, pady=CARD_PAD)
@@ -414,7 +390,6 @@ class SidebarWidget(ctk.CTkFrame):
         self.btn_find_match.pack(fill="x", pady=0)
         hk_find = format_hotkey(self.config.get("hotkey_find_match", "ctrl+shift+f"))
         CTkTooltip(self.btn_find_match, f"Start or Cancel Matchmaking ({hk_find})")
-        _suite_trace("sidebar after-find-match")
 
         # ── Quick Automation Icons Bar (below Find Match) ──
         self.quick_icon_bar = ctk.CTkFrame(
@@ -422,7 +397,6 @@ class SidebarWidget(ctk.CTkFrame):
             fg_color="transparent"
         )
         self.quick_icon_bar.pack(fill="x", pady=(8, 4))
-        _suite_trace("sidebar after-quick-icons")
 
         # ── Quick Actions Row (2-column grid, fixed height) ──
         self.quick_actions_frame = ctk.CTkFrame(
@@ -470,7 +444,6 @@ class SidebarWidget(ctk.CTkFrame):
         )
         set_icon(self.play_again_button, "refresh", "#0A1428", 13)
         CTkTooltip(self.play_again_button, "Return to lobby and play again")
-        _suite_trace("sidebar after-play-again")
 
         # ── Launch Client ──
         self.btn_launch_client = make_button(
@@ -484,12 +457,10 @@ class SidebarWidget(ctk.CTkFrame):
         hk_launch = format_hotkey(self.config.get("hotkey_launch_client", "ctrl+shift+l"))
         CTkTooltip(self.btn_launch_client, f"Open the Riot Client and start League ({hk_launch})")
         self.update_launch_client_visibility()
-        _suite_trace("sidebar after-launch")
 
         # (Divider removed — card containers provide visual separation)
 
         # ── Automations Tab Content (Scrollable) ──
-        _suite_trace("sidebar before-scroll-frame")
         self.automations_scroll = ctk.CTkScrollableFrame(
             self.main_body, fg_color="transparent",
             scrollbar_button_color=get_color("colors.text.disabled"),
@@ -502,10 +473,8 @@ class SidebarWidget(ctk.CTkFrame):
         except Exception as exc:
             Logger.debug("AppSidebar", "_setup_ui suppressed an error", exc=exc)
         apply_smooth_scroll(self.automations_scroll)
-        _suite_trace("sidebar after-scroll")
 
         # ── Master On/Off Switch ──
-        _suite_trace("sidebar before-master")
         self.master_switch_frame = ctk.CTkFrame(
             self.automations_scroll, fg_color=get_color("colors.background.card", "#1E2328"),
             corner_radius=get_radius("md"), height=48,
@@ -544,7 +513,6 @@ class SidebarWidget(ctk.CTkFrame):
             bg_color=get_color("colors.background.card", "#1E2328")
         )
         self._master_toggle.pack(side="right", padx=8)
-        _suite_trace("sidebar after-master")
 
         TOGGLE_ROW_HEIGHT = 28
 
@@ -749,7 +717,6 @@ class SidebarWidget(ctk.CTkFrame):
         self.row_champ_swap_button.pack(fill="x", pady=(INNER_GAP, 0))
 
         # REPLAYS
-        _suite_trace("sidebar before-replays")
         # Opt-in. The client only keeps a replay until the patch changes, and
         # ARAM: Mayhem games aren't in Riot's match API, so the .rofl is the
         # timeline. The download itself happens after the match, in ReplaySaver.
@@ -801,7 +768,6 @@ class SidebarWidget(ctk.CTkFrame):
         )
         self.row_replay_recent.pack(fill="x", pady=(0, 0))
         # HOTKEYS
-        _suite_trace("sidebar before-hotkeys")
         from ui.components.settings_row import SettingsHotkeyRow  # type: ignore
         card_hotkeys = make_card(self.advanced_scroll, title="HOTKEYS", padx=0, pady=(0, SECTION_GAP))
 
@@ -828,7 +794,6 @@ class SidebarWidget(ctk.CTkFrame):
             )
             row.pack(fill="x", pady=(0, pad_bottom))
             self.recorders[config_key] = row.recorder
-        _suite_trace("sidebar after-hotkeys")
 
         # SYSTEM & PERFORMANCE OPTIMIZATION
         card_sys = make_card(self.advanced_scroll, title="PERFORMANCE", padx=0, pady=(0, SECTION_GAP))
@@ -1081,10 +1046,8 @@ class SidebarWidget(ctk.CTkFrame):
         # NOW pack main_body to fill remaining space between header and footer
         self.main_body.pack(fill="both", expand=True, padx=CARD_PAD, pady=(0, SPACING_XS))
 
-        _suite_trace("sidebar before-switch-tab")
         # Initialize tab state — hide Configure and Advanced widgets
         self.switch_tab("Play")
-        _suite_trace("sidebar setup-ui-done")
 
     # ── Account Manager Injection ──
     def set_account_manager(self, account_manager, unavailable_reason=""):

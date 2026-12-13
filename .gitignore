@@ -14,7 +14,6 @@ config.json
 leagueloop.db
 leagueloop.db-shm
 leagueloop.db-wal
-ll_pytest_trace.txt
 sessions/
 *.moved-to-appdata
 *.superseded

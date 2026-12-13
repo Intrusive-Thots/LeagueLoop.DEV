@@ -15,8 +15,6 @@ import os
 import sys
 import threading
 
-import pytest
-
 # Ensure Tk/Tcl libraries in base Python are located properly in virtual environments.
 _base_tcl = os.path.join(sys.base_prefix, "tcl", "tcl8.6").replace("\\", "/")
 _base_tk = os.path.join(sys.base_prefix, "tcl", "tk8.6").replace("\\", "/")
@@ -38,64 +36,14 @@ if "LEAGUELOOP_LOG_DIR" not in os.environ:
     os.environ["LEAGUELOOP_LOG_DIR"] = _test_log_dir
 
 
-def _photo_finalizer_owner(image):
-    """The Tcl photo inside a PIL ImageTk image, or None."""
-    for attr in ("_PhotoImage__photo", "_BitmapImage__photo"):
-        photo = getattr(image, attr, None)
-        if photo is not None:
-            return photo
-    return None
-
-
-def _release_photos_for_interpreter(tk):
-    """Stop PIL photo finalizers from calling into a dead Tcl interpreter.
-
-    ImageTk.PhotoImage.__del__ always calls ``image delete``, and it only
-    skips that call when the photo's ``name`` attribute is missing. Setting
-    the name to None still enters Tcl. On Windows that access-violates once
-    the test window is gone and a later GC collects the glyph, chevron, or
-    menu check. Deleting the attribute makes the finalizer return immediately.
-    """
-    import gc
-
-    try:
-        from PIL import ImageTk
-    except Exception:
-        return
-    kinds = tuple(
-        kind for kind in (
-            getattr(ImageTk, "PhotoImage", None),
-            getattr(ImageTk, "BitmapImage", None),
-        )
-        if kind is not None
-    )
-    if not kinds:
-        return
-    for obj in gc.get_objects():
-        if not isinstance(obj, kinds):
-            continue
-        photo = _photo_finalizer_owner(obj)
-        if photo is None:
-            continue
-        # Only images that belong to the interpreter being destroyed.
-        # Others are still on screen.
-        if tk is not None and getattr(photo, "tk", None) is not tk:
-            continue
-        try:
-            del photo.name
-        except Exception:
-            pass
-
-
 def _stop_ctk_windows_polling():
     """Keep destroyed Tk windows from crashing the Windows suite.
 
-    Two separate timers in CustomTkinter call into a HWND after the tests
-    have moved on: a 100ms DPI walk and a 200ms titlebar icon. And PIL photo
-    images created for glyphs and menu checks finalize into a dead Tcl
-    interpreter, which is an access violation on Windows. The app still
-    polls and still finalizes images while its window is open. The suite
-    creates and destroys many windows.
+    CTkScrollableFrame bind_all's MouseWheel on every frame and never
+    removes it. After the champ-select menus and the earlier sidebars, the
+    next one walks a dead Tcl command and Windows kills the process.
+    Photo-image finalizers do the same once their window is gone. The app
+    still scrolls and still drops images while its window is open.
     """
     try:
         from customtkinter.windows.widgets.appearance_mode.appearance_mode_tracker import (
@@ -131,80 +79,21 @@ def _stop_ctk_windows_polling():
 
     tkinter.Misc.bind_all = _bind_all
 
-    def _trace_init(cls, label):
-        original = cls.__init__
+    def _silent_photo_del(self):
+        return
 
-        def _init(self, *args, **kwargs):
-            _suite_trace("ctor " + label)
-            return original(self, *args, **kwargs)
-
-        cls.__init__ = _init
-
-    import customtkinter as _ctk
-    _trace_init(tkinter.Canvas, "tk.Canvas")
-    _trace_init(_ctk.CTkScrollbar, "CTkScrollbar")
-    _trace_init(_ctk.CTkScrollableFrame, "CTkScrollableFrame")
-    _trace_init(_ctk.CTkFrame, "CTkFrame")
-
-    original_destroy = tkinter.Tk.destroy
-
-    def _destroy(self, *args, **kwargs):
-        try:
-            _release_photos_for_interpreter(self.tk)
-        except Exception:
-            pass
-        result = original_destroy(self, *args, **kwargs)
-        try:
-            _release_photos_for_interpreter(getattr(self, "tk", None))
-        except Exception:
-            pass
-        return result
-
-    tkinter.Tk.destroy = _destroy
+    try:
+        from PIL import ImageTk
+        ImageTk.PhotoImage.__del__ = _silent_photo_del
+        ImageTk.BitmapImage.__del__ = _silent_photo_del
+    except Exception:
+        pass
+    if getattr(tkinter.PhotoImage, "__del__", None):
+        tkinter.PhotoImage.__del__ = _silent_photo_del
 
 
 _stop_ctk_windows_polling()
 
-
-_TRACE_PATH = os.path.join(os.getcwd(), "ll_pytest_trace.txt")
-os.environ["LEAGUELOOP_TRACE_FILE"] = _TRACE_PATH
-
-
-def _suite_trace(msg: str) -> None:
-    """Append a line that survives a Windows access violation.
-
-    pytest's capture pipe dies with the process. This file is flushed and
-    the workflow prints the tail even when the suite is killed.
-    """
-    try:
-        with open(_TRACE_PATH, "a", encoding="utf-8") as handle:
-            handle.write(msg + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-    except Exception:
-        pass
-
-
-def _gdi_count() -> str:
-    if not sys.platform.startswith("win"):
-        return ""
-    try:
-        import ctypes
-        count = ctypes.windll.user32.GetGuiResources(
-            ctypes.windll.kernel32.GetCurrentProcess(), 0)
-        return " gdi=" + str(count)
-    except Exception:
-        return ""
-
-
-@pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_setup(item):
-    _suite_trace("SETUP " + item.nodeid + _gdi_count())
-    yield
-
-
-def pytest_runtest_logfinish(nodeid, location):
-    _suite_trace("END " + nodeid)
 
 
 def pytest_sessionfinish(session, exitstatus):
