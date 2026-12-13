@@ -36,15 +36,67 @@ if "LEAGUELOOP_LOG_DIR" not in os.environ:
     os.environ["LEAGUELOOP_LOG_DIR"] = _test_log_dir
 
 
-def _stop_ctk_windows_polling():
-    """Keep CustomTkinter from polling destroyed windows during the suite.
+def _photo_finalizer_owner(image):
+    """The Tcl photo inside a PIL ImageTk image, or None."""
+    for attr in ("_PhotoImage__photo", "_BitmapImage__photo"):
+        photo = getattr(image, attr, None)
+        if photo is not None:
+            return photo
+    return None
 
-    Once any test builds a window, CustomTkinter arms two Windows timers:
-    a 100ms DPI walk (``GetDpiForMonitor`` on every past root) and a 200ms
-    titlebar ``iconbitmap``. After enough create-and-destroy cycles those
-    calls hit a dead HWND and the process dies with an access violation,
-    partway through a later sidebar test. The app still polls. Tests do not
-    need live DPI or a dark titlebar.
+
+def _release_photos_for_interpreter(tk):
+    """Delete PIL photo images while *tk* is still alive.
+
+    ImageTk.PhotoImage.__del__ calls back into Tcl. CustomTkinter glyphs,
+    drawn chevrons, and menu checks keep those photos on widgets. The tests
+    destroy the window and drop the widgets later, on the cyclic GC. On
+    Windows that callback access-violates once the interpreter is gone.
+    Clearing the photo name makes the finalizer a no-op.
+    """
+    import gc
+
+    try:
+        from PIL import ImageTk
+    except Exception:
+        return
+    kinds = tuple(
+        kind for kind in (
+            getattr(ImageTk, "PhotoImage", None),
+            getattr(ImageTk, "BitmapImage", None),
+        )
+        if kind is not None
+    )
+    if not kinds:
+        return
+    for obj in gc.get_objects():
+        if not isinstance(obj, kinds):
+            continue
+        photo = _photo_finalizer_owner(obj)
+        if photo is None or getattr(photo, "tk", None) is not tk:
+            continue
+        name = getattr(photo, "name", None)
+        if not name:
+            continue
+        try:
+            photo.tk.call("image", "delete", name)
+        except Exception:
+            pass
+        try:
+            photo.name = None
+        except Exception:
+            pass
+
+
+def _stop_ctk_windows_polling():
+    """Keep destroyed Tk windows from crashing the Windows suite.
+
+    Two separate timers in CustomTkinter call into a HWND after the tests
+    have moved on: a 100ms DPI walk and a 200ms titlebar icon. And PIL photo
+    images created for glyphs and menu checks finalize into a dead Tcl
+    interpreter, which is an access violation on Windows. The app still
+    polls and still finalizes images while its window is open. The suite
+    creates and destroys many windows.
     """
     try:
         from customtkinter.windows.widgets.appearance_mode.appearance_mode_tracker import (
@@ -52,6 +104,7 @@ def _stop_ctk_windows_polling():
         )
         from customtkinter.windows.widgets.scaling.scaling_tracker import ScalingTracker
         import customtkinter.windows.ctk_tk as ctk_tk
+        import tkinter
     except Exception:
         return
 
@@ -59,22 +112,18 @@ def _stop_ctk_windows_polling():
     ScalingTracker.update_loop_running = True
     AppearanceModeTracker.update_loop_running = True
     ctk_tk.CTk._deactivate_windows_window_header_manipulation = True
+    ctk_tk.CTk._windows_set_titlebar_icon = lambda self: None
 
-    original_init = ctk_tk.CTk.__init__
+    original_destroy = tkinter.Tk.destroy
 
-    def _init(self, *args, **kwargs):
-        original_init(self, *args, **kwargs)
+    def _destroy(self, *args, **kwargs):
         try:
-            pending = self.tk.splitlist(self.tk.call("after", "info"))
+            _release_photos_for_interpreter(self.tk)
         except Exception:
-            return
-        for after_id in pending:
-            try:
-                self.after_cancel(after_id)
-            except Exception:
-                pass
+            pass
+        return original_destroy(self, *args, **kwargs)
 
-    ctk_tk.CTk.__init__ = _init
+    tkinter.Tk.destroy = _destroy
 
 
 _stop_ctk_windows_polling()

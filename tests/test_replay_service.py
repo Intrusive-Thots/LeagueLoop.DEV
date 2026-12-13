@@ -6,19 +6,10 @@ The download is ``POST /lol-replays/v1/rofls/{gameId}/download`` after
 retried a few times. Anything already on disk, or not available, is not
 downloaded again. Nothing here runs while a game is in progress.
 """
-import os
-import sys
 import threading
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
-
-
-def _mark(msg):
-    """Bypass pytest capture so a fatal Windows crash still leaves the line."""
-    stream = getattr(sys, "__stdout__", None) or sys.stdout
-    stream.write("LL-MARK " + msg + "\n")
-    stream.flush()
 
 from core.config_keys import AUTO_SAVE_REPLAYS
 from services.config_manager import DEFAULT_CONFIG
@@ -411,18 +402,8 @@ class SettingsToggleTests(unittest.TestCase):
         except Exception as exc:
             raise unittest.SkipTest(f"sidebar cannot be imported: {exc}")
 
-        _mark("setup-enter")
-        try:
-            import customtkinter as ctk
-            from ui.app_sidebar import SidebarWidget
-        except Exception as exc:
-            raise unittest.SkipTest(f"sidebar cannot be imported: {exc}")
-
-        _mark("before-ctk")
-        os.environ["LEAGUELOOP_SIDEBAR_TRACE"] = "1"
         try:
             self.app = ctk.CTk()
-            _mark("after-ctk")
         except Exception as exc:
             raise unittest.SkipTest(f"no display: {exc}")
         self.app.geometry("300x520")
@@ -433,17 +414,14 @@ class SettingsToggleTests(unittest.TestCase):
             setattr(self.app, name, lambda *a, **k: None)
         self.config = _Config()
         try:
-            _mark("before-sidebar")
             self.sidebar = SidebarWidget(
                 self.app, toggle_callback=lambda *a: None, config=self.config,
             )
-            _mark("after-sidebar")
         except Exception as exc:
             self.app.destroy()
             raise unittest.SkipTest(f"could not build the sidebar: {exc}")
 
     def tearDown(self):
-        os.environ.pop("LEAGUELOOP_SIDEBAR_TRACE", None)
         try:
             self.app.destroy()
         except Exception:

@@ -6,7 +6,6 @@ entirely when ``champ_select_swap_button`` is off. Clicks go through
 """
 from __future__ import annotations
 
-import os
 import sys
 import threading
 import time
@@ -77,9 +76,6 @@ class ChampSwapBar(ctk.CTkFrame):
         self._outside_bind = None
         self._icons = []
 
-        if os.environ.get("LEAGUELOOP_SIDEBAR_TRACE"):
-            sys.__stdout__.write("LL-MARK swap-bar-init\n")
-            sys.__stdout__.flush()
         self.toggle = ctk.CTkButton(
             self,
             text="No champion yet",
