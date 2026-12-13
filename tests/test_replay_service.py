@@ -6,10 +6,24 @@ The download is ``POST /lol-replays/v1/rofls/{gameId}/download`` after
 retried a few times. Anything already on disk, or not available, is not
 downloaded again. Nothing here runs while a game is in progress.
 """
+import os
 import threading
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
+
+
+def _mark_file(msg: str) -> None:
+    path = os.environ.get("LEAGUELOOP_TRACE_FILE")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write("TEST " + msg + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+    except Exception:
+        pass
 
 from core.config_keys import AUTO_SAVE_REPLAYS
 from services.config_manager import DEFAULT_CONFIG
@@ -402,8 +416,10 @@ class SettingsToggleTests(unittest.TestCase):
         except Exception as exc:
             raise unittest.SkipTest(f"sidebar cannot be imported: {exc}")
 
+        _mark_file("before-ctk")
         try:
             self.app = ctk.CTk()
+            _mark_file("after-ctk")
         except Exception as exc:
             raise unittest.SkipTest(f"no display: {exc}")
         self.app.geometry("300x520")
@@ -414,9 +430,11 @@ class SettingsToggleTests(unittest.TestCase):
             setattr(self.app, name, lambda *a, **k: None)
         self.config = _Config()
         try:
+            _mark_file("before-sidebar")
             self.sidebar = SidebarWidget(
                 self.app, toggle_callback=lambda *a: None, config=self.config,
             )
+            _mark_file("after-sidebar")
         except Exception as exc:
             self.app.destroy()
             raise unittest.SkipTest(f"could not build the sidebar: {exc}")

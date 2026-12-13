@@ -15,6 +15,8 @@ import os
 import sys
 import threading
 
+import pytest
+
 # Ensure Tk/Tcl libraries in base Python are located properly in virtual environments.
 _base_tcl = os.path.join(sys.base_prefix, "tcl", "tcl8.6").replace("\\", "/")
 _base_tk = os.path.join(sys.base_prefix, "tcl", "tk8.6").replace("\\", "/")
@@ -127,6 +129,47 @@ def _stop_ctk_windows_polling():
 
 
 _stop_ctk_windows_polling()
+
+
+_TRACE_PATH = os.path.join(os.getcwd(), "ll_pytest_trace.txt")
+os.environ["LEAGUELOOP_TRACE_FILE"] = _TRACE_PATH
+
+
+def _suite_trace(msg: str) -> None:
+    """Append a line that survives a Windows access violation.
+
+    pytest's capture pipe dies with the process. This file is flushed and
+    the workflow prints the tail even when the suite is killed.
+    """
+    try:
+        with open(_TRACE_PATH, "a", encoding="utf-8") as handle:
+            handle.write(msg + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+    except Exception:
+        pass
+
+
+def _gdi_count() -> str:
+    if not sys.platform.startswith("win"):
+        return ""
+    try:
+        import ctypes
+        count = ctypes.windll.user32.GetGuiResources(
+            ctypes.windll.kernel32.GetCurrentProcess(), 0)
+        return " gdi=" + str(count)
+    except Exception:
+        return ""
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_setup(item):
+    _suite_trace("SETUP " + item.nodeid + _gdi_count())
+    yield
+
+
+def pytest_runtest_logfinish(nodeid, location):
+    _suite_trace("END " + nodeid)
 
 
 def pytest_sessionfinish(session, exitstatus):

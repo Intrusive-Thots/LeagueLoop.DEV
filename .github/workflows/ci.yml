@@ -66,6 +66,11 @@ jobs:
         run: |
           python -m pytest tests/ --verbose --tb=short
 
+      - name: Show Tk crash trace
+        if: always()
+        run: |
+          if (Test-Path ll_pytest_trace.txt) { Get-Content ll_pytest_trace.txt -Tail 40 } else { Write-Output "no trace file" }
+
       - name: Validate PyInstaller Spec
         run: |
           python -m PyInstaller LeagueLoop.spec --clean -y --log-level WARN
