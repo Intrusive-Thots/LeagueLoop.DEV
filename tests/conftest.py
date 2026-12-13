@@ -113,6 +113,24 @@ def _stop_ctk_windows_polling():
     ctk_tk.CTk._deactivate_windows_window_header_manipulation = True
     ctk_tk.CTk._windows_set_titlebar_icon = lambda self: None
 
+    # CTkScrollableFrame.bind_all("<MouseWheel>") adds a global binding on
+    # every frame and never removes it. After the champ-select menus and the
+    # earlier sidebars, the next bind_all walks dead Tcl commands and Windows
+    # kills the process. Scrolling in these tests is not what is under test.
+    _scroll_binds = (
+        "<MouseWheel>", "<Button-4>", "<Button-5>",
+        "<KeyPress-Shift_L>", "<KeyPress-Shift_R>",
+        "<KeyRelease-Shift_L>", "<KeyRelease-Shift_R>",
+    )
+    _real_bind_all = tkinter.Misc.bind_all
+
+    def _bind_all(self, sequence=None, func=None, add=None):
+        if sequence in _scroll_binds:
+            return ""
+        return _real_bind_all(self, sequence, func, add)
+
+    tkinter.Misc.bind_all = _bind_all
+
     original_destroy = tkinter.Tk.destroy
 
     def _destroy(self, *args, **kwargs):
