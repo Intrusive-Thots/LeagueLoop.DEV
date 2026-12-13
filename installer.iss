@@ -1,7 +1,7 @@
 ; LeagueLoop Installer — Inno Setup Script
 
-#define AppVersion "2-12-347-2121"
-#define VersionInfoVersion "2.12.347.2121"
+#define AppVersion "2-12-347-2126"
+#define VersionInfoVersion "2.12.347.2126"
 
 
 [Setup]
