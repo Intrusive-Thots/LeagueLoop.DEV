@@ -80,6 +80,8 @@ class SidebarWidget(ctk.CTkFrame):
     ACTION_LOG_IDLE = "No recent actions"
 
     def _setup_ui(self):
+        if os.environ.get("LEAGUELOOP_SIDEBAR_TRACE"):
+            print("LL-MARK setup-ui", flush=True)
         # ── Header / Drag Area ──
         self.header = ctk.CTkFrame(self, fg_color="transparent", height=32)
         self.header.pack(fill="x", pady=(SPACING_XS, SPACING_XS), padx=CARD_PAD)
@@ -356,6 +358,8 @@ class SidebarWidget(ctk.CTkFrame):
 
         # Under the match type: your champion, then teammates and the bench.
         # Stays unpacked until champ select, and only if the setting is on.
+        if os.environ.get("LEAGUELOOP_SIDEBAR_TRACE"):
+            print("LL-MARK before-swap-bar", flush=True)
         from ui.components.champ_swap_bar import ChampSwapBar
         self.champ_swap_bar = ChampSwapBar(
             self.main_body,
@@ -364,6 +368,8 @@ class SidebarWidget(ctk.CTkFrame):
             assets=self.assets,
             before=self.action_container,
         )
+        if os.environ.get("LEAGUELOOP_SIDEBAR_TRACE"):
+            print("LL-MARK after-swap-bar", flush=True)
 
         self.btn_frame = ctk.CTkFrame(self.action_container, fg_color="transparent")
         self.btn_frame.pack(fill="x", padx=CARD_PAD, pady=CARD_PAD)
@@ -767,6 +773,8 @@ class SidebarWidget(ctk.CTkFrame):
         )
         self.row_replay_recent.pack(fill="x", pady=(0, 0))
         # HOTKEYS
+        if os.environ.get("LEAGUELOOP_SIDEBAR_TRACE"):
+            print("LL-MARK before-hotkeys", flush=True)
         from ui.components.settings_row import SettingsHotkeyRow  # type: ignore
         card_hotkeys = make_card(self.advanced_scroll, title="HOTKEYS", padx=0, pady=(0, SECTION_GAP))
 
@@ -793,6 +801,8 @@ class SidebarWidget(ctk.CTkFrame):
             )
             row.pack(fill="x", pady=(0, pad_bottom))
             self.recorders[config_key] = row.recorder
+        if os.environ.get("LEAGUELOOP_SIDEBAR_TRACE"):
+            print("LL-MARK after-hotkeys", flush=True)
 
         # SYSTEM & PERFORMANCE OPTIMIZATION
         card_sys = make_card(self.advanced_scroll, title="PERFORMANCE", padx=0, pady=(0, SECTION_GAP))
@@ -1045,8 +1055,12 @@ class SidebarWidget(ctk.CTkFrame):
         # NOW pack main_body to fill remaining space between header and footer
         self.main_body.pack(fill="both", expand=True, padx=CARD_PAD, pady=(0, SPACING_XS))
 
+        if os.environ.get("LEAGUELOOP_SIDEBAR_TRACE"):
+            print("LL-MARK before-switch-tab", flush=True)
         # Initialize tab state — hide Configure and Advanced widgets
         self.switch_tab("Play")
+        if os.environ.get("LEAGUELOOP_SIDEBAR_TRACE"):
+            print("LL-MARK setup-ui-done", flush=True)
 
     # ── Account Manager Injection ──
     def set_account_manager(self, account_manager, unavailable_reason=""):

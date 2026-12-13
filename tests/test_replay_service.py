@@ -6,6 +6,7 @@ The download is ``POST /lol-replays/v1/rofls/{gameId}/download`` after
 retried a few times. Anything already on disk, or not available, is not
 downloaded again. Nothing here runs while a game is in progress.
 """
+import os
 import threading
 import unittest
 from pathlib import Path
@@ -402,8 +403,11 @@ class SettingsToggleTests(unittest.TestCase):
         except Exception as exc:
             raise unittest.SkipTest(f"sidebar cannot be imported: {exc}")
 
+        print("LL-MARK before-ctk", flush=True)
+        os.environ["LEAGUELOOP_SIDEBAR_TRACE"] = "1"
         try:
             self.app = ctk.CTk()
+            print("LL-MARK after-ctk", flush=True)
         except Exception as exc:
             raise unittest.SkipTest(f"no display: {exc}")
         self.app.geometry("300x520")
@@ -414,14 +418,17 @@ class SettingsToggleTests(unittest.TestCase):
             setattr(self.app, name, lambda *a, **k: None)
         self.config = _Config()
         try:
+            print("LL-MARK before-sidebar", flush=True)
             self.sidebar = SidebarWidget(
                 self.app, toggle_callback=lambda *a: None, config=self.config,
             )
+            print("LL-MARK after-sidebar", flush=True)
         except Exception as exc:
             self.app.destroy()
             raise unittest.SkipTest(f"could not build the sidebar: {exc}")
 
     def tearDown(self):
+        os.environ.pop("LEAGUELOOP_SIDEBAR_TRACE", None)
         try:
             self.app.destroy()
         except Exception:
