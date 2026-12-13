@@ -10,6 +10,10 @@ from ui.components.factory import get_color, get_font  # type: ignore
 from core.constants import SPACING_SM, SPACING_MD  # type: ignore
 from utils.logger import Logger
 
+# Gold window frame width; header sits inside it (#56).
+FRAME_W = 1
+
+
 def _wrapped_lines(text, measure, width):
     """Line count of greedy word wrap of *text* at *width* px (Tk-style)."""
     lines, cur = 1, ""
@@ -24,6 +28,20 @@ def _wrapped_lines(text, measure, width):
 
 # Caption wrap inside the 380px dialog's 12px-padded cards (body − scrollbar − padding).
 FORM_WRAP = 300
+
+
+class _EntryValue:
+    """Read-only ``get()`` view of a CTkEntry, standing in for a StringVar.
+
+    Lets an entry keep its placeholder (which CustomTkinter drops for entries bound
+    to a textvariable) while the save path still calls ``.get()``.
+    """
+
+    def __init__(self, entry):
+        self._entry = entry
+
+    def get(self) -> str:
+        return self._entry.get()
 
 
 class AutomationEditor(ctk.CTkToplevel):
@@ -126,7 +144,7 @@ class AutomationEditor(ctk.CTkToplevel):
         self.outer_frame = ctk.CTkFrame(
             self,
             fg_color=get_color("colors.background.app", "#0A1428"),
-            border_width=1,
+            border_width=FRAME_W,
             border_color=get_color("colors.accent.gold", "#C8AA6E"),
             corner_radius=0
         )
@@ -134,7 +152,10 @@ class AutomationEditor(ctk.CTkToplevel):
 
         # ── Header ──
         header = ctk.CTkFrame(self.outer_frame, fg_color=get_color("colors.background.card", "#1E2328"), height=46, corner_radius=0)
-        header.pack(fill="x", padx=0, pady=0)
+        # Inset by the frame width so the header doesn't paint over the gold
+        # top edge: the frame reads as one rectangle, like the list windows (#56).
+        header.pack(fill="x", padx=FRAME_W, pady=(FRAME_W, 0))
+        self.header = header
         header.pack_propagate(False)
 
         ctk.CTkLabel(
@@ -303,29 +324,33 @@ class AutomationEditor(ctk.CTkToplevel):
         """Friend Auto-Join settings form."""
         self._vip_only_var = ctk.BooleanVar(value=bool(self.config.get("vip_invites_only", False)))
         
-        sw = ctk.CTkSwitch(
-            self.form, text="VIP Invites Only",
-            font=get_font("body", "bold"),
-            variable=self._vip_only_var,
-            progress_color=get_color("colors.accent.gold", "#C8AA6E")
+        self._toggle_row(self.form, "VIP Invites Only", self._vip_only_var).pack(
+            fill="x", pady=(0, 12)
         )
-        sw.pack(anchor="w", pady=(0, 12))
 
         ctk.CTkLabel(
             self.form, text="VIP Invite List (Comma Separated)",
             font=get_font("body", "bold"), text_color=get_color("colors.text.primary")
         ).pack(anchor="w", pady=(0, 4))
 
-        self._vip_list_var = ctk.StringVar(value=self.config.get("vip_invite_list", ""))
+        # No textvariable: CustomTkinter never draws placeholder_text on an entry
+        # bound to one, so the example hint would never show (#57). The saved list
+        # is inserted directly and read back through _EntryValue on save; get()
+        # returns "" while the placeholder is showing.
         entry = ctk.CTkEntry(
             self.form,
-            textvariable=self._vip_list_var,
             placeholder_text="e.g. Faker, Doublelift...",
+            placeholder_text_color=get_color("colors.text.muted"),
             font=get_font("body"),
             fg_color=get_color("colors.background.card"),
             text_color=get_color("colors.text.primary"),
             border_color=get_color("colors.border.subtle")
         )
+        saved_vips = str(self.config.get("vip_invite_list", "") or "")
+        if saved_vips:
+            entry.insert(0, saved_vips)
+        self._vip_list_entry = entry
+        self._vip_list_var = _EntryValue(entry)
         entry.pack(fill="x", pady=(0, 16))
 
         ctk.CTkLabel(
@@ -490,14 +515,9 @@ class AutomationEditor(ctk.CTkToplevel):
         self._respect_hovers_var = ctk.BooleanVar(
             value=bool(self.config.get("auto_ban_respect_hovers", True))
         )
-        sw = ctk.CTkSwitch(
-            self.form,
-            text="Respect Teammate Hovers",
-            font=get_font("body", "bold"),
-            variable=self._respect_hovers_var,
-            progress_color=get_color("colors.accent.gold", "#C8AA6E"),
-        )
-        sw.pack(anchor="w", pady=(8, 0))
+        self._toggle_row(
+            self.form, "Respect Teammate Hovers", self._respect_hovers_var
+        ).pack(fill="x", pady=(8, 0))
         ctk.CTkLabel(
             self.form,
             text="Will not ban a champion if a teammate has hovered/selected it.",
@@ -515,6 +535,34 @@ class AutomationEditor(ctk.CTkToplevel):
             BanListWindow.open_window(root, self.config, self.assets)
         except Exception as exc:
             Logger.debug("AutomationEditor", "_open_ban_list_editor suppressed an error", exc=exc)
+
+    def _toggle_row(self, parent, text, variable):
+        """Label on the left, gold switch on the right (#55).
+
+        Every on/off row in the editor reads the same way as the Settings
+        rows: the setting's name first, its switch at the right edge. Clicking
+        the label flips the switch too, like a native switch's own text.
+        """
+        row = ctk.CTkFrame(parent, fg_color="transparent")
+        sw = ctk.CTkSwitch(
+            row, text="",
+            variable=variable,
+            progress_color=get_color("colors.accent.gold", "#C8AA6E"),
+            width=40,
+        )
+        sw.pack(side="right")
+        lbl = ctk.CTkLabel(
+            row, text=text,
+            font=get_font("body", "bold"),
+            text_color=get_color("colors.text.primary"),
+            anchor="w",
+            cursor="hand2",
+        )
+        lbl.pack(side="left", fill="x", expand=True)
+        lbl.bind("<Button-1>", lambda _e: sw.toggle())
+        row.switch = sw
+        row.label = lbl
+        return row
 
     def _build_common_show_icon(self):
         """Standard setting for enabling/disabling the mainpage quick access icon."""
@@ -534,20 +582,7 @@ class AutomationEditor(ctk.CTkToplevel):
         val = bool(self.config.get(config_key, True))
         self._show_icon_var = ctk.BooleanVar(value=val)
 
-        lbl = ctk.CTkLabel(
-            inner, text="Show Icon on Main Page",
-            font=get_font("body", "bold"),
-            text_color=get_color("colors.text.primary")
-        )
-        lbl.pack(side="left")
-
-        sw = ctk.CTkSwitch(
-            inner, text="",
-            variable=self._show_icon_var,
-            progress_color=get_color("colors.accent.gold", "#C8AA6E"),
-            width=40
-        )
-        sw.pack(side="right")
+        self._toggle_row(inner, "Show Icon on Main Page", self._show_icon_var).pack(fill="x")
 
         sub = ctk.CTkLabel(
             card, text="Displays quick action toggle icon below 'Find Match' button on main page",

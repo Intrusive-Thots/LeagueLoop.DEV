@@ -9,9 +9,11 @@ import threading
 import time
 from PIL import Image  # type: ignore
 
+
 from utils.logger import Logger  # type: ignore
 from utils.path_utils import get_asset_path  # type: ignore
 from ui.components.factory import get_color, get_font, get_radius, make_button, make_card  # type: ignore
+from ui.components.hotkey_label import format_hotkey  # type: ignore
 from ui.ui_shared import CTkTooltip  # type: ignore
 from ui.components.game_tools.arena_tool import ArenaTool  # type: ignore
 from ui.components.game_tools.accounts_tool import AccountsTool  # type: ignore
@@ -386,7 +388,7 @@ class SidebarWidget(ctk.CTkFrame):
         )
         set_icon(self.btn_find_match, "play", "#0A1428", 12)
         self.btn_find_match.pack(fill="x", pady=0)
-        hk_find = self.config.get("hotkey_find_match", "ctrl+shift+f").upper()
+        hk_find = format_hotkey(self.config.get("hotkey_find_match", "ctrl+shift+f"))
         CTkTooltip(self.btn_find_match, f"Start or Cancel Matchmaking ({hk_find})")
 
         # ── Quick Automation Icons Bar (below Find Match) ──
@@ -452,7 +454,7 @@ class SidebarWidget(ctk.CTkFrame):
             height=BTN_HEIGHT,
             command=lambda: self.master._hotkey_launch_client() if hasattr(self.master, "_hotkey_launch_client") else None
         )
-        hk_launch = self.config.get("hotkey_launch_client", "ctrl+shift+l").upper()
+        hk_launch = format_hotkey(self.config.get("hotkey_launch_client", "ctrl+shift+l"))
         CTkTooltip(self.btn_launch_client, f"Open the Riot Client and start League ({hk_launch})")
         self.update_launch_client_visibility()
 
@@ -475,14 +477,19 @@ class SidebarWidget(ctk.CTkFrame):
         # ── Master On/Off Switch ──
         self.master_switch_frame = ctk.CTkFrame(
             self.automations_scroll, fg_color=get_color("colors.background.card", "#1E2328"),
-            corner_radius=get_radius("md"), height=48
+            corner_radius=get_radius("md"), height=48,
+            # Same inset and 1px edge as the QUEUE / CHAMP SELECT / POST-GAME
+            # cards below, so the cards and their toggles share one column (#62).
+            border_width=1, border_color="#1E2838",
         )
-        self.master_switch_frame.pack(fill="x", pady=(0, SECTION_GAP))
+        self.master_switch_frame.pack(fill="x", padx=CARD_PAD, pady=(0, SECTION_GAP))
         self.master_switch_frame.pack_propagate(False)
 
         self.var_master = ctk.BooleanVar(value=True)
         _master_text = ctk.CTkFrame(self.master_switch_frame, fg_color="transparent")
-        _master_text.pack(side="left", padx=CARD_PAD, fill="y")
+        # pady=1 keeps the text column off the card's 1px top/bottom edge;
+        # padx=8 matches the rows' icon inset in the cards below (#62).
+        _master_text.pack(side="left", padx=8, pady=1, fill="y")
         self._master_label = ctk.CTkLabel(
             _master_text, text="All automations",
             font=get_font("body", "bold"),
@@ -497,12 +504,15 @@ class SidebarWidget(ctk.CTkFrame):
         )
         self._master_summary.pack(side="top", anchor="w")
 
+        # Default 32x16 canvas: the track is drawn at that size, so the old
+        # 48x24 canvas left blank space that pushed the switch out of the
+        # rows' toggle column (#62).
         self._master_toggle = LolToggle(
-            self.master_switch_frame, width=48, height=24,
+            self.master_switch_frame,
             variable=self.var_master, command=self._on_master_toggle,
             bg_color=get_color("colors.background.card", "#1E2328")
         )
-        self._master_toggle.pack(side="right", padx=CARD_PAD)
+        self._master_toggle.pack(side="right", padx=8)
 
         TOGGLE_ROW_HEIGHT = 28
 

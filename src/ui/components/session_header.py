@@ -3,6 +3,7 @@ import customtkinter as ctk  # type: ignore
 
 from ui.components.factory import get_color, get_font, get_radius, make_button, make_divider  # type: ignore
 from ui.ui_shared import CTkTooltip  # type: ignore
+from ui.components.hotkey_label import format_hotkey  # type: ignore
 from utils.logger import Logger
 
 CARD_PAD = 10
@@ -43,6 +44,16 @@ class SessionHeader(ctk.CTkFrame):
             anchor="w",
             cursor="hand2"
         )
+        # A drawn gold chevron right of the mode name says "this opens a
+        # menu" (#61); it is part of the label, so clicking either opens it.
+        try:
+            from ui.components.glyphs import ctk_glyph
+            self.queue_label.configure(
+                image=ctk_glyph("chev_down", get_color("colors.accent.gold", "#C8AA6E"), 12),
+                compound="right",
+            )
+        except Exception as exc:
+            Logger.debug("SessionHeader", "mode chevron unavailable", exc=exc)
         self.queue_label.grid(row=0, column=0, padx=(CARD_PAD, 2), pady=(CARD_PAD, 2), sticky="w")
         self.queue_label.bind("<Button-1>", self._show_mode_menu)
 
@@ -61,7 +72,7 @@ class SessionHeader(ctk.CTkFrame):
         style_power_button(self.btn_power_status, True)
         self.btn_power_status.grid(row=0, column=1, padx=(2, CARD_PAD), pady=(CARD_PAD, 2), sticky="e")
         
-        hk_auto = self.config.get("hotkey_toggle_automation", "ctrl+shift+a").upper()
+        hk_auto = format_hotkey(self.config.get("hotkey_toggle_automation", "ctrl+shift+a"))
         CTkTooltip(self.btn_power_status, f"Pause or resume all automations ({hk_auto})")
 
         # Time Label
@@ -102,25 +113,50 @@ class SessionHeader(ctk.CTkFrame):
         """Update the available mode groups for the menu, restricted to ARAM."""
         self._mode_groups = [("ARAM", ["ARAM", "ARAM Mayhem"])]
 
-    def _show_mode_menu(self, event):
-        menu = tk.Menu(self, tearoff=0, bg="#1A2332", fg="#F0E6D2",
-                       activebackground="#C8AA6E", activeforeground="#0A1428",
-                       font=("Segoe UI", 9))
-        
-        # Focused on ARAM: only show ARAM modes in the selector
-        groups = [
-            ("ARAM", ["ARAM", "ARAM Mayhem"]),
-        ]
-        
-        for i, (group_name, modes) in enumerate(groups):
-            if i > 0:
-                menu.add_separator()
-            menu.add_command(label=f"── {group_name} ──", state="disabled",
-                             font=("Segoe UI", 9, "bold"), foreground="#785A28")
-            for mode in modes:
-                menu.add_command(label=f"   {mode}", command=lambda m=mode: self.on_mode_change(m))
-        
-        menu.tk_popup(event.x_root, event.y_root)
+    def _mode_menu_items(self):
+        """Flat list of selectable modes (one group today: ARAM)."""
+        groups = getattr(self, "_mode_groups", None) or [("ARAM", ["ARAM", "ARAM Mayhem"])]
+        return [mode for _name, modes in groups for mode in modes]
+
+    def _show_mode_menu(self, event=None):
+        # Styled like the friend-list menu (#60): card surface, quiet hover,
+        # 1px edge, app body size. No fake "── ARAM ──" header row (it only
+        # repeated the first item and rendered grey, not gold); the current
+        # mode carries a drawn gold check instead, so the menu says which
+        # mode is selected.
+        menu = tk.Menu(
+            self, tearoff=0,
+            bg="#1E2832", fg=get_color("colors.text.primary", "#F0E6D2"),
+            activebackground="#2A3644",
+            activeforeground=get_color("colors.text.primary", "#F0E6D2"),
+            relief="solid", borderwidth=1, activeborderwidth=0,
+            font=("Inter", -12),
+        )
+        current = self.queue_label.cget("text")
+        try:
+            from PIL import Image, ImageTk
+            from ui.components.glyphs import glyph_image
+            check = glyph_image("check", get_color("colors.accent.gold", "#C8AA6E"), 12)
+            menu._ll_check = ImageTk.PhotoImage(check, master=menu)
+            # Same-size blank keeps unchecked labels aligned with the checked one.
+            menu._ll_blank = ImageTk.PhotoImage(Image.new("RGBA", check.size, (0, 0, 0, 0)), master=menu)
+        except Exception as exc:
+            Logger.debug("SessionHeader", "mode menu glyph unavailable", exc=exc)
+            menu._ll_check = menu._ll_blank = None
+        for mode in self._mode_menu_items():
+            img = menu._ll_check if mode == current else menu._ll_blank
+            kw = {"image": img, "compound": "left"} if img is not None else {}
+            menu.add_command(label="  " + mode, command=lambda m=mode: self.on_mode_change(m), **kw)
+        menu._ll_current = current
+
+        # Open under the mode label rather than wherever the pointer landed.
+        try:
+            x = self.queue_label.winfo_rootx()
+            y = self.queue_label.winfo_rooty() + self.queue_label.winfo_height() + 2
+        except Exception:
+            x, y = getattr(event, "x_root", 0), getattr(event, "y_root", 0)
+        self._mode_menu = menu
+        menu.tk_popup(x, y)
 
     def update_power_state(self, is_active: bool):
         style_power_button(self.btn_power_status, is_active)
