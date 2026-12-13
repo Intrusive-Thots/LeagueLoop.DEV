@@ -36,6 +36,49 @@ if "LEAGUELOOP_LOG_DIR" not in os.environ:
     os.environ["LEAGUELOOP_LOG_DIR"] = _test_log_dir
 
 
+def _stop_ctk_windows_polling():
+    """Keep CustomTkinter from polling destroyed windows during the suite.
+
+    Once any test builds a window, CustomTkinter arms two Windows timers:
+    a 100ms DPI walk (``GetDpiForMonitor`` on every past root) and a 200ms
+    titlebar ``iconbitmap``. After enough create-and-destroy cycles those
+    calls hit a dead HWND and the process dies with an access violation,
+    partway through a later sidebar test. The app still polls. Tests do not
+    need live DPI or a dark titlebar.
+    """
+    try:
+        from customtkinter.windows.widgets.appearance_mode.appearance_mode_tracker import (
+            AppearanceModeTracker,
+        )
+        from customtkinter.windows.widgets.scaling.scaling_tracker import ScalingTracker
+        import customtkinter.windows.ctk_tk as ctk_tk
+    except Exception:
+        return
+
+    ScalingTracker.deactivate_automatic_dpi_awareness = True
+    ScalingTracker.update_loop_running = True
+    AppearanceModeTracker.update_loop_running = True
+    ctk_tk.CTk._deactivate_windows_window_header_manipulation = True
+
+    original_init = ctk_tk.CTk.__init__
+
+    def _init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        try:
+            pending = self.tk.splitlist(self.tk.call("after", "info"))
+        except Exception:
+            return
+        for after_id in pending:
+            try:
+                self.after_cancel(after_id)
+            except Exception:
+                pass
+
+    ctk_tk.CTk.__init__ = _init
+
+
+_stop_ctk_windows_polling()
+
 
 def pytest_sessionfinish(session, exitstatus):
     """Report threads that will keep the interpreter alive after the run."""
