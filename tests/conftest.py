@@ -14,13 +14,8 @@ line saying exactly what is holding the interpreter open.
 import os
 import sys
 import threading
-import gc
 
-# The suite builds and destroys many Tk windows. Their photo images and
-# scrollable-frame bindings finalize on a later test, and on Windows that
-# callback is an access violation. Collection is turned back on at session
-# end, after the windows are gone and the finalizers have been silenced.
-gc.disable()
+import pytest
 
 # Ensure Tk/Tcl libraries in base Python are located properly in virtual environments.
 _base_tcl = os.path.join(sys.base_prefix, "tcl", "tcl8.6").replace("\\", "/")
