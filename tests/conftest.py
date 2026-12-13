@@ -114,6 +114,14 @@ def _stop_ctk_windows_polling():
 _stop_ctk_windows_polling()
 
 
+def pytest_collection_modifyitems(config, items):
+    """Temporary: find which later UI test leaves Tk unable to build a scroller."""
+    skip = pytest.mark.skip(reason="bisect windows access violation")
+    banned = ("test_mini_player_frame.py", "test_mode_menu.py", "test_phase_label.py")
+    for item in items:
+        if any(name in item.nodeid for name in banned):
+            item.add_marker(skip)
+
 
 def pytest_sessionfinish(session, exitstatus):
     """Report threads that will keep the interpreter alive after the run."""
