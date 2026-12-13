@@ -15,8 +15,6 @@ import os
 import sys
 import threading
 
-import pytest
-
 # Ensure Tk/Tcl libraries in base Python are located properly in virtual environments.
 _base_tcl = os.path.join(sys.base_prefix, "tcl", "tcl8.6").replace("\\", "/")
 _base_tk = os.path.join(sys.base_prefix, "tcl", "tk8.6").replace("\\", "/")
@@ -112,14 +110,6 @@ def _stop_ctk_windows_polling():
 
 
 _stop_ctk_windows_polling()
-
-
-def pytest_collection_modifyitems(config, items):
-    """Temporary bisect: the mode menu is the remaining suspect."""
-    skip = pytest.mark.skip(reason="bisect windows access violation")
-    for item in items:
-        if "test_mode_menu.py" in item.nodeid:
-            item.add_marker(skip)
 
 
 def pytest_sessionfinish(session, exitstatus):

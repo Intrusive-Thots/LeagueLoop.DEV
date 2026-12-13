@@ -87,7 +87,9 @@ class MiniPlayer(ctk.CTkToplevel):
         """
         try:
             self.attributes("-topmost", False)
+            self.overrideredirect(False)
             self.withdraw()
+            self.update_idletasks()
         except Exception as exc:
             Logger.debug("MiniPlayer", "release topmost window failed", exc=exc)
         super().destroy()
