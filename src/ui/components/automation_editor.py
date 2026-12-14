@@ -7,6 +7,7 @@ import customtkinter as ctk  # type: ignore
 from ui.components.scroll_autohide import autohide_scrollbar
 
 from ui.components.factory import get_color, get_font  # type: ignore
+from ui.components.lol_toggle import LolToggle, surface_color  # type: ignore
 from core.constants import SPACING_SM, SPACING_MD  # type: ignore
 from utils.logger import Logger
 
@@ -576,12 +577,10 @@ class AutomationEditor(ctk.CTkToplevel):
         the label flips the switch too, like a native switch's own text.
         """
         row = ctk.CTkFrame(parent, fg_color="transparent")
-        sw = ctk.CTkSwitch(
-            row, text="",
-            variable=variable,
-            progress_color=get_color("colors.accent.gold", "#C8AA6E"),
-            width=40,
-        )
+        # The sidebar's own 32x16 LolToggle, not CTkSwitch (thin track and an
+        # oversized grey knob): the same setting looks the same in the editor
+        # as on the Auto tab (#67).
+        sw = LolToggle(row, variable=variable, bg_color=surface_color(parent))
         sw.pack(side="right")
         lbl = ctk.CTkLabel(
             row, text=text,
