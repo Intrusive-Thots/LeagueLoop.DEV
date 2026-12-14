@@ -262,6 +262,42 @@ decorated window on Windows, so not an issue.) Priority order. #23 stays parked.
 Pass 14 (2026-12-11): #61 and #62 closed; only #23 (live client) remains, so the next pass
 should run a fresh whole-app critique/audit.
 
+## Pass 15 audit (2026-12-14, whole app after the main sync, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, every automation editor, the
+auto-ban and ARAM priority windows, the champ-select swap/trade menu (ARAM Mayhem, Ranked,
+Arena, hover, cold and offline icons) and — new this pass — the sidebar driven through the
+real phase flow (`update_queue_state`: Lobby → Matchmaking → ChampSelect → EndOfGame,
+`llharness/phases.sh`, `post_swap_live.py`) instead of only forcing the header state. The
+tabs, editors, menus and swap menu hold up after passes 1-14; the problems are all in the
+phase action row under the swap menu. Priority order. #23 stays parked.
+
+- [x] 63. **P1 No way to leave the queue; the queue row's "Dodge" quits the client** — during
+  Matchmaking, Find Match (the Start/Cancel button) is hidden and the row shows Requeue +
+  Dodge. The only visible "get me out" control was Dodge, which POSTs
+  `/process-control/v1/process/quit` and closes League. The queue row is now Requeue +
+  **Cancel** (`_cancel_queue`: the same `DELETE /lol-lobby/v2/lobby/matchmaking/search` the
+  power button and Find Match already use, with an in-flight guard and a log line). Dodge
+  is shown only in champ select. Pass 15. `tests/test_queue_actions.py`.
+- [x] 64. **P1 Champ-select Dodge is one click and looks like a normal action** — it
+  force-quits the client (dodge penalties apply) on a single click, drawn with the same gold
+  outline as Find Match / Requeue, right under the swap menu and quick-icon row where misclicks
+  happen. It was also 32px tall next to 36px Requeue. It now uses the danger style
+  (red edge and text, like Kill Processes), is full `BTN_HEIGHT`, and needs two clicks: the
+  first arms it ("Click again to dodge", brighter red edge) for 3 s, then it reverts; any
+  phase change disarms it. Tooltip names the penalty. Pass 15.
+  `tests/test_queue_actions.py`.
+- [ ] 65. **P2 Phase action jumps below the quick-icon row** — idle, Find Match sits above the
+  quick-automation icons; in Matchmaking / ChampSelect / post-game, Requeue+Cancel, Dodge and
+  Play Again are packed after the icon row, so the main action changes position between
+  phases. Pack them `before=quick_icon_bar` (when it is mapped) so the phase action always
+  takes Find Match's slot.
+- [ ] 66. **P3 Automation editors are a fixed 380x480** — Skip Stats leaves ~150px and Auto
+  Accept ~70px of empty card above Save/Cancel. Size the editor to its content (keep 480 as
+  the max, scroll beyond it).
+
+Pass 15 (2026-12-14): #63 and #64 closed; #65, #66 open.
+
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
     live highlight; loot opening/crafting results, item art, loot category icons; real
