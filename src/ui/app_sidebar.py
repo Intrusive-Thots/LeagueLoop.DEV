@@ -420,17 +420,34 @@ class SidebarWidget(ctk.CTkFrame):
         )
         CTkTooltip(self.requeue_button, "Cancel and re-enter matchmaking queue")
 
+        # Queue (#63): leaving the queue is the everyday move, so the queue row
+        # is Requeue + Cancel. Dodge quits the whole client and only belongs in
+        # champ select.
+        self.cancel_queue_button = make_button(
+            self.quick_actions_frame,
+            text="Cancel",
+            style="secondary",
+            font=get_font("body", "bold"),
+            height=BTN_HEIGHT,
+            border_width=1,
+            border_color=get_color("colors.accent.primary", "#F0E6D2"),
+            command=self._cancel_queue,
+        )
+        CTkTooltip(self.cancel_queue_button, "Leave the matchmaking queue")
+
+        # Dodge (#64): destructive (quits the client, dodge penalty applies), so
+        # it is drawn as a danger action at full height and needs two clicks.
         self.dodge_button = make_button(
             self.quick_actions_frame,
             text="Dodge",
-            style="secondary",
+            style="danger",
             font=get_font("body", "bold"),
-            height=32,
-            border_width=1,
-            border_color=get_color("colors.accent.primary", "#F0E6D2"),
+            height=BTN_HEIGHT,
             command=self._force_dodge,
         )
-        CTkTooltip(self.dodge_button, "Force quit the client to dodge the lobby")
+        self._dodge_armed = False
+        self._dodge_disarm_job = None
+        CTkTooltip(self.dodge_button, "Quit the League client to dodge. Dodge penalties apply. Click twice to confirm.")
 
         self.play_again_button = make_button(
             self.queue_actions_container,
@@ -2262,7 +2279,67 @@ class SidebarWidget(ctk.CTkFrame):
                     self._requeue_in_flight = False
             threading.Thread(target=_execute, daemon=True).start()
 
+    _DODGE_ARM_MS = 3000
+    _DODGE_ARMED_EDGE = "#E0574B"
+
+    def _arm_dodge(self):
+        """First Dodge click (#64): ask for a second one instead of quitting."""
+        self._dodge_armed = True
+        btn = self.dodge_button
+        btn.configure(text="Click again to dodge", text_color="#FFB4AD")
+        try:
+            ctk.CTkFrame.configure(btn, fg_color=self._DODGE_ARMED_EDGE)
+        except Exception as exc:
+            Logger.debug("AppSidebar", "dodge arm colour suppressed an error", exc=exc)
+        self._dodge_disarm_job = self.after(self._DODGE_ARM_MS, self._disarm_dodge)
+
+    def _disarm_dodge(self):
+        job = getattr(self, "_dodge_disarm_job", None)
+        self._dodge_disarm_job = None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception as exc:
+                Logger.debug("AppSidebar", "dodge disarm timer already gone", exc=exc)
+        if not getattr(self, "_dodge_armed", False):
+            return
+        self._dodge_armed = False
+        btn = getattr(self, "dodge_button", None)
+        if btn is None:
+            return
+        try:
+            btn.configure(text="Dodge", text_color="#FF7A70")
+            ctk.CTkFrame.configure(btn, fg_color="#B9473D")
+        except Exception as exc:
+            Logger.debug("AppSidebar", "dodge disarm suppressed an error", exc=exc)
+
+    def _cancel_queue(self):
+        """Leave matchmaking (#63). Same call the power button and Find Match use."""
+        if not self.lcu:
+            return
+        if getattr(self, "_cancel_queue_in_flight", False):
+            Logger.debug("AppSidebar", "Cancel queue already in flight; ignoring duplicate trigger.")
+            return
+        self._cancel_queue_in_flight = True
+
+        def _execute():
+            try:
+                res = self.lcu.request("DELETE", "/lol-lobby/v2/lobby/matchmaking/search")
+                if res is not None and getattr(res, "status_code", 0) in (200, 204):
+                    self.after(0, lambda: self.update_action_log("Matchmaking Cancelled."))
+                else:
+                    self.after(0, lambda: self.update_action_log("Couldn't leave the queue - check the client."))
+            except Exception as e:
+                self.after(0, lambda e=e: self.update_action_log(f"Cancel queue error: {e}"))
+            finally:
+                self._cancel_queue_in_flight = False
+        threading.Thread(target=_execute, daemon=True).start()
+
     def _force_dodge(self):
+        if not getattr(self, "_dodge_armed", False):
+            self._arm_dodge()
+            return
+        self._disarm_dodge()
         if self.lcu:
             if getattr(self, "_dodge_in_flight", False):
                 Logger.debug("AppSidebar", "Dodge already in flight; ignoring duplicate trigger.")
@@ -2320,18 +2397,24 @@ class SidebarWidget(ctk.CTkFrame):
             if hasattr(self, "play_again_button"):
                 self.play_again_button.pack_forget()
             
+            self._disarm_dodge()
             if show_requeue:
+                # Queue: Requeue + Cancel (#63). No Dodge — there is nothing to dodge yet.
+                self.dodge_button.grid_remove()
                 self.requeue_button.grid(row=0, column=0, padx=(0, 4), pady=0, sticky="ew")
-                self.dodge_button.grid(row=0, column=1, padx=(4, 0), pady=0, sticky="ew")
+                self.cancel_queue_button.grid(row=0, column=1, padx=(4, 0), pady=0, sticky="ew")
             else:
                 self.requeue_button.grid_remove()
+                self.cancel_queue_button.grid_remove()
                 self.dodge_button.grid(row=0, column=0, columnspan=2, padx=0, pady=0, sticky="ew")
             self.quick_actions_frame.pack(fill="x", pady=0)
 
     def _hide_quick_actions(self, show_find_match=True):
         """Hide the Requeue & Dodge buttons when idle or in-game."""
         if hasattr(self, "quick_actions_frame"):
+            self._disarm_dodge()
             self.requeue_button.grid_remove()
+            self.cancel_queue_button.grid_remove()
             self.dodge_button.grid_remove()
             self.quick_actions_frame.pack_forget()
             
