@@ -8,6 +8,7 @@ from ui.components.glyphs import ctk_glyph
 import customtkinter as ctk
 
 from ui.components.factory import get_color, get_font
+from ui.components.lol_toggle import LolToggle, surface_color  # type: ignore
 from ui.components.priority_grid import PriorityIconGrid, CELL_PITCH
 from core.constants import SPACING_MD, SPACING_SM
 from utils.logger import Logger
@@ -170,16 +171,24 @@ class BanListWindow(ctk.CTkToplevel):
         self._respect_hovers_var = ctk.BooleanVar(
             value=bool(self.config.get("auto_ban_respect_hovers", True))
         )
-        sw = ctk.CTkSwitch(
+        # The app's LolToggle (#67), with its own clickable label.
+        sw = LolToggle(
+            opts,
+            variable=self._respect_hovers_var,
+            command=self._on_respect_toggle,
+            bg_color=surface_color(opts),
+        )
+        self.sw_respect_hovers = sw
+        sw.pack(side="left", padx=(SPACING_MD, 8), pady=SPACING_SM)
+        self.lbl_respect_hovers = ctk.CTkLabel(
             opts,
             text="Respect Teammate Hovers",
             font=get_font("caption", "bold"),
-            variable=self._respect_hovers_var,
-            progress_color=get_color("colors.accent.gold", "#C8AA6E"),
-            command=self._on_respect_toggle,
+            text_color=get_color("colors.text.primary"),
+            cursor="hand2",
         )
-        self.sw_respect_hovers = sw
-        sw.pack(side="left", padx=SPACING_MD, pady=SPACING_SM)
+        self.lbl_respect_hovers.pack(side="left", padx=(0, 8))
+        self.lbl_respect_hovers.bind("<Button-1>", lambda _e: sw.toggle())
 
         ctk.CTkLabel(
             opts,

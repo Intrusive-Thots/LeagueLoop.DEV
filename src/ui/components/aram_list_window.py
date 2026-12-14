@@ -7,6 +7,7 @@ import ctypes.wintypes  # `import ctypes` alone does not provide this
 from ui.components.glyphs import ctk_glyph
 import customtkinter as ctk
 from ui.components.factory import get_color, get_font
+from ui.components.lol_toggle import LolToggle, surface_color  # type: ignore
 from ui.components.priority_grid import PriorityIconGrid, CELL_PITCH
 from core.constants import SPACING_MD, SPACING_SM
 from utils.logger import Logger
@@ -209,15 +210,23 @@ class AramListWindow(ctk.CTkToplevel):
             if hasattr(self.master, "var_auto_add_played"):
                 self.master.var_auto_add_played.set(val)
 
-        self.chk_auto_add = ctk.CTkSwitch(
+        # The app's LolToggle (#67), with its own clickable label.
+        self.chk_auto_add = LolToggle(
             self.footer_bar,
-            text="Auto-Add Played Champions to ARAM List",
             variable=self.var_auto_add,
             command=_on_toggle_auto_add,
-            font=get_font("caption", "bold"),
-            progress_color=get_color("colors.accent.gold", "#C8AA6E"),
+            bg_color=surface_color(self.footer_bar),
         )
-        self.chk_auto_add.pack(side="left", padx=SPACING_MD, pady=SPACING_SM)
+        self.chk_auto_add.pack(side="left", padx=(SPACING_MD, 8), pady=SPACING_SM)
+        self.lbl_auto_add = ctk.CTkLabel(
+            self.footer_bar,
+            text="Auto-Add Played Champions to ARAM List",
+            font=get_font("caption", "bold"),
+            text_color=get_color("colors.text.primary"),
+            cursor="hand2",
+        )
+        self.lbl_auto_add.pack(side="left")
+        self.lbl_auto_add.bind("<Button-1>", lambda _e: self.chk_auto_add.toggle())
 
         def _on_pos_change(choice):
             pos = "top" if "Top" in choice else "bottom"
