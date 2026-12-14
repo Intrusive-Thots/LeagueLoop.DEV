@@ -287,16 +287,23 @@ phase action row under the swap menu. Priority order. #23 stays parked.
   first arms it ("Click again to dodge", brighter red edge) for 3 s, then it reverts; any
   phase change disarms it. Tooltip names the penalty. Pass 15.
   `tests/test_queue_actions.py`.
-- [ ] 65. **P2 Phase action jumps below the quick-icon row** — idle, Find Match sits above the
+- [x] 65. **P2 Phase action jumps below the quick-icon row** — idle, Find Match sits above the
   quick-automation icons; in Matchmaking / ChampSelect / post-game, Requeue+Cancel, Dodge and
-  Play Again are packed after the icon row, so the main action changes position between
-  phases. Pack them `before=quick_icon_bar` (when it is mapped) so the phase action always
-  takes Find Match's slot.
-- [ ] 66. **P3 Automation editors are a fixed 380x480** — Skip Stats leaves ~150px and Auto
-  Accept ~70px of empty card above Save/Cancel. Size the editor to its content (keep 480 as
-  the max, scroll beyond it).
+  Play Again were packed after the icon row, so the main action changed position between
+  phases. All four now go through `_pack_phase_action`, which packs them
+  `before=quick_icon_bar` when it is mapped, so the phase action always takes Find Match's
+  slot. Pass 16. `tests/test_queue_actions.py`.
+- [x] 66. **P3 Automation editors are a fixed 380x480** — Skip Stats left ~150px and Auto
+  Accept ~70px of empty card above Save/Cancel. `_fit_to_content` sets the body's canvas to
+  the form height and sizes the window to it (380 wide, 220 min, 480 max); past 480 the body
+  keeps the overflow and scrolls so Save/Cancel are never squeezed out. Offline heights:
+  Skip Stats 323, Auto Accept 373, Auto Honor 467, Auto Select Skin / ARAM Picker 273.
+  Pass 16. `tests/test_automation_editor_fit.py`.
 
 Pass 15 (2026-12-14): #63 and #64 closed; #65, #66 open.
+
+Pass 16 (2026-12-14): #65 and #66 closed; only #23 (live client) remains, so the next pass
+should run a fresh whole-app critique/audit.
 
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
