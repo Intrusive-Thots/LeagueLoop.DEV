@@ -1,5 +1,6 @@
 """#63/#64: the queue row offers Cancel (not Dodge), and champ-select Dodge
-is a danger action that needs a second click before it quits the client."""
+is a danger action that needs a second click before it quits the client.
+#65: whichever phase action is showing sits above the quick-icon row."""
 import os
 import sys
 import unittest
@@ -112,6 +113,31 @@ class QueueActionTests(unittest.TestCase):
         self.sb._force_dodge()  # first click after a phase change only arms again
         lcu.request.assert_not_called()
 
+
+    # #65: every phase action takes Find Match's slot, above the quick-icon row.
+    def _assert_above_icons(self, widget):
+        self._pump()
+        order = self.sb.queue_actions_container.pack_slaves()
+        self.assertIn(widget, order)
+        self.assertIn(self.sb.quick_icon_bar, order)
+        self.assertLess(order.index(widget), order.index(self.sb.quick_icon_bar))
+        self.assertLess(widget.winfo_y(), self.sb.quick_icon_bar.winfo_y())
+
+    def test_find_match_sits_above_the_icon_row(self):
+        self._assert_above_icons(self.sb.btn_find_match)
+
+    def test_queue_row_takes_find_match_slot(self):
+        self.sb._show_quick_actions(show_requeue=True)
+        self._assert_above_icons(self.sb.quick_actions_frame)
+
+    def test_dodge_row_takes_find_match_slot(self):
+        self.sb._show_quick_actions(show_requeue=False)
+        self._assert_above_icons(self.sb.quick_actions_frame)
+
+    def test_play_again_takes_find_match_slot(self):
+        self.sb._show_play_again()
+        self._assert_above_icons(self.sb.play_again_button)
+        self.assertFalse(bool(self.sb.quick_actions_frame.winfo_manager()))
 
 if __name__ == "__main__":
     unittest.main()

@@ -2385,10 +2385,23 @@ class SidebarWidget(ctk.CTkFrame):
         if hasattr(self, "quick_actions_frame"):
             self.quick_actions_frame.pack_forget()
         if hasattr(self, "play_again_button"):
-            self.play_again_button.pack(fill="x", pady=0)
+            self._pack_phase_action(self.play_again_button)
+
+    def _pack_phase_action(self, widget):
+        """Pack the current phase action into Find Match's slot (#65).
+
+        Find Match, Requeue + Cancel, Dodge and Play Again are the same "main
+        action" in different phases, so they all sit above the quick-icon row
+        instead of jumping below it once the phase changes.
+        """
+        bar = getattr(self, "quick_icon_bar", None)
+        if bar is not None and bool(bar.winfo_manager()):
+            widget.pack(fill="x", pady=0, before=bar)
+        else:
+            widget.pack(fill="x", pady=0)
 
     def _show_quick_actions(self, show_requeue: bool = True):
-        """Reveal the Requeue & Dodge buttons during active matchmaking phases."""
+        """Reveal Requeue + Cancel (queue) or Dodge (champ select) in the phase-action slot."""
         if hasattr(self, "btn_launch_client") and bool(self.btn_launch_client.winfo_manager()):
             self.btn_launch_client.pack_forget()
         if hasattr(self, "quick_actions_frame"):
@@ -2407,10 +2420,10 @@ class SidebarWidget(ctk.CTkFrame):
                 self.requeue_button.grid_remove()
                 self.cancel_queue_button.grid_remove()
                 self.dodge_button.grid(row=0, column=0, columnspan=2, padx=0, pady=0, sticky="ew")
-            self.quick_actions_frame.pack(fill="x", pady=0)
+            self._pack_phase_action(self.quick_actions_frame)
 
     def _hide_quick_actions(self, show_find_match=True):
-        """Hide the Requeue & Dodge buttons when idle or in-game."""
+        """Hide Requeue, Cancel and Dodge when idle or in-game."""
         if hasattr(self, "quick_actions_frame"):
             self._disarm_dodge()
             self.requeue_button.grid_remove()
@@ -2424,10 +2437,7 @@ class SidebarWidget(ctk.CTkFrame):
             if show_find_match and hasattr(self, "btn_find_match"):
                 # Keep Find Match above the quick-icon row (pack order matters)
                 self.btn_find_match.pack_forget()
-                if hasattr(self, "quick_icon_bar") and bool(self.quick_icon_bar.winfo_manager()):
-                    self.btn_find_match.pack(fill="x", pady=0, before=self.quick_icon_bar)
-                else:
-                    self.btn_find_match.pack(fill="x", pady=0)
+                self._pack_phase_action(self.btn_find_match)
             elif not show_find_match and hasattr(self, "btn_find_match"):
                 self.btn_find_match.pack_forget()
 

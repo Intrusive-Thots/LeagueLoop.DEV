@@ -26,6 +26,12 @@ def _wrapped_lines(text, measure, width):
     return lines
 
 
+# Editor width; height fits the content up to EDITOR_MAX_H, then the body
+# scrolls (#66). EDITOR_MIN_H keeps a one-row editor from looking like a toast.
+EDITOR_W = 380
+EDITOR_MAX_H = 480
+EDITOR_MIN_H = 220
+
 # Caption wrap inside the 380px dialog's 12px-padded cards (body − scrollbar − padding).
 FORM_WRAP = 300
 
@@ -60,7 +66,8 @@ class AutomationEditor(ctk.CTkToplevel):
             self.overrideredirect(True)
         except Exception as exc:
             Logger.debug("AutomationEditor", "__init__ suppressed an error", exc=exc)
-        self.geometry("380x480")
+        self._editor_h = EDITOR_MAX_H
+        self.geometry(f"{EDITOR_W}x{EDITOR_MAX_H}")
         self.resizable(False, False)
         self.configure(fg_color=get_color("colors.accent.gold", "#C8AA6E"))
         
@@ -89,7 +96,7 @@ class AutomationEditor(ctk.CTkToplevel):
         try:
             parent = self.master.winfo_toplevel()
             from ui.components.window_place import centre_on
-            centre_on(self, parent, 380, 480)
+            centre_on(self, parent, EDITOR_W, self._editor_h)
             try:
                 self.attributes("-topmost", True)
             except Exception as exc:
@@ -243,6 +250,31 @@ class AutomationEditor(ctk.CTkToplevel):
             command=self._on_save,
             cursor="hand2",
         ).pack(side="right")
+
+        self._fit_to_content()
+
+    def _fit_to_content(self):
+        """Size the editor to its form instead of a fixed 380x480 (#66).
+
+        Short forms (Skip Stats, Auto Accept) left 70-150px of empty card
+        above Save/Cancel. The body's canvas is set to the content height and
+        the window follows it; past EDITOR_MAX_H the body keeps the overflow
+        and scrolls, so the footer is never squeezed out.
+        """
+        try:
+            self.update_idletasks()
+            ws = self._get_window_scaling() or 1.0
+            bs = self.body._get_widget_scaling() or 1.0
+            content = max(1, round(self.body.winfo_reqheight() / bs))
+            self.body.configure(height=content)
+            self.update_idletasks()
+            need = round(self.outer_frame.winfo_reqheight() / ws)
+            if need > EDITOR_MAX_H:
+                self.body.configure(height=max(1, content - (need - EDITOR_MAX_H)))
+            self._editor_h = max(EDITOR_MIN_H, min(EDITOR_MAX_H, need))
+            self.geometry(f"{EDITOR_W}x{self._editor_h}")
+        except Exception as exc:
+            Logger.debug("AutomationEditor", "_fit_to_content kept the default size", exc=exc)
 
     def _balance_captions(self):
         """Even out two-line captions so none ends on a one-word orphan.
