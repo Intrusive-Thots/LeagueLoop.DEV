@@ -30,6 +30,11 @@ from core.constants import (  # type: ignore
     SECTION_GAP, CARD_PAD, INNER_GAP, CARD_RADIUS, BTN_HEIGHT, FOOTER_HEIGHT
 )
 
+# Gap between Settings rows that carry a caption. At INNER_GAP (6px) a row's
+# last caption line sat as close to the next row's title as to its own, so
+# "TCPNoDelay" read as part of "Kill background processes" (#68).
+SETTINGS_ROW_GAP = SPACING_MD
+
 class SidebarWidget(ctk.CTkFrame):
     """The main layout component containing the sidebar navigation, header, and primary content area."""
     def __init__(self, master, toggle_callback, config, lcu=None, assets=None, scraper=None):
@@ -771,7 +776,7 @@ class SidebarWidget(ctk.CTkFrame):
             justify="left",
             anchor="w",
         )
-        self.lbl_replay_folder.pack(fill="x", pady=(0, INNER_GAP))
+        self.lbl_replay_folder.pack(fill="x", pady=(0, SETTINGS_ROW_GAP))
 
         self.row_replay_recent = SettingsActionRow(
             card_replays,
@@ -893,7 +898,7 @@ class SidebarWidget(ctk.CTkFrame):
             command=_on_fix_ping,
             tooltip_text="Optimize gaming latency and eliminate cellular packet fragmentation"
         )
-        self.row_fix_ping.pack(fill="x", pady=(0, INNER_GAP))
+        self.row_fix_ping.pack(fill="x", pady=(0, SETTINGS_ROW_GAP))
 
         self.row_kill_proc = SettingsActionRow(
             card_sys,
@@ -940,7 +945,7 @@ class SidebarWidget(ctk.CTkFrame):
             command=_on_debug_mode_toggle,
             tooltip_text="When enabled, every action logs details and captures a window screenshot to disk"
         )
-        self.row_debug_mode.pack(fill="x", pady=(0, INNER_GAP))
+        self.row_debug_mode.pack(fill="x", pady=(0, SETTINGS_ROW_GAP))
 
         def _open_screenshots_dir():
             from services.debug_tracker import DebugTracker
