@@ -262,6 +262,88 @@ decorated window on Windows, so not an issue.) Priority order. #23 stays parked.
 Pass 14 (2026-12-11): #61 and #62 closed; only #23 (live client) remains, so the next pass
 should run a fresh whole-app critique/audit.
 
+## Pass 15 audit (2026-12-14, whole app after the main sync, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, every automation editor, the
+auto-ban and ARAM priority windows, the champ-select swap/trade menu (ARAM Mayhem, Ranked,
+Arena, hover, cold and offline icons) and — new this pass — the sidebar driven through the
+real phase flow (`update_queue_state`: Lobby → Matchmaking → ChampSelect → EndOfGame,
+`llharness/phases.sh`, `post_swap_live.py`) instead of only forcing the header state. The
+tabs, editors, menus and swap menu hold up after passes 1-14; the problems are all in the
+phase action row under the swap menu. Priority order. #23 stays parked.
+
+- [x] 63. **P1 No way to leave the queue; the queue row's "Dodge" quits the client** — during
+  Matchmaking, Find Match (the Start/Cancel button) is hidden and the row shows Requeue +
+  Dodge. The only visible "get me out" control was Dodge, which POSTs
+  `/process-control/v1/process/quit` and closes League. The queue row is now Requeue +
+  **Cancel** (`_cancel_queue`: the same `DELETE /lol-lobby/v2/lobby/matchmaking/search` the
+  power button and Find Match already use, with an in-flight guard and a log line). Dodge
+  is shown only in champ select. Pass 15. `tests/test_queue_actions.py`.
+- [x] 64. **P1 Champ-select Dodge is one click and looks like a normal action** — it
+  force-quits the client (dodge penalties apply) on a single click, drawn with the same gold
+  outline as Find Match / Requeue, right under the swap menu and quick-icon row where misclicks
+  happen. It was also 32px tall next to 36px Requeue. It now uses the danger style
+  (red edge and text, like Kill Processes), is full `BTN_HEIGHT`, and needs two clicks: the
+  first arms it ("Click again to dodge", brighter red edge) for 3 s, then it reverts; any
+  phase change disarms it. Tooltip names the penalty. Pass 15.
+  `tests/test_queue_actions.py`.
+- [x] 65. **P2 Phase action jumps below the quick-icon row** — idle, Find Match sits above the
+  quick-automation icons; in Matchmaking / ChampSelect / post-game, Requeue+Cancel, Dodge and
+  Play Again were packed after the icon row, so the main action changed position between
+  phases. All four now go through `_pack_phase_action`, which packs them
+  `before=quick_icon_bar` when it is mapped, so the phase action always takes Find Match's
+  slot. Pass 16. `tests/test_queue_actions.py`.
+- [x] 66. **P3 Automation editors are a fixed 380x480** — Skip Stats left ~150px and Auto
+  Accept ~70px of empty card above Save/Cancel. `_fit_to_content` sets the body's canvas to
+  the form height and sizes the window to it (380 wide, 220 min, 480 max); past 480 the body
+  keeps the overflow and scrolls so Save/Cancel are never squeezed out. Offline heights:
+  Skip Stats 323, Auto Accept 373, Auto Honor 467, Auto Select Skin / ARAM Picker 273.
+  Pass 16. `tests/test_automation_editor_fit.py`.
+
+Pass 15 (2026-12-14): #63 and #64 closed; #65, #66 open.
+
+Pass 16 (2026-12-14): #65 and #66 closed; only #23 (live client) remains, so the next pass
+should run a fresh whole-app critique/audit.
+
+## Pass 17 audit (2026-12-14, whole app, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, every automation editor, the
+auto-ban and ARAM priority windows and the phase flow (idle → Matchmaking → ChampSelect →
+armed Dodge → post-game). The phase row, swap menu, tabs and toasts hold up after pass 16.
+What's left is consistency between the sidebar and its popups, spacing in Settings, and copy.
+Priority order. #23 stays parked.
+
+- [x] 67. **P2 Popup switches are a different control from the sidebar's** — the automation
+  editors (Show Icon, VIP Invites Only) and both list-window footers (Respect Teammate Hovers,
+  Auto-Add Played Champions) used `CTkSwitch`: a thin track with an oversized light-grey knob
+  hanging over it. The Auto tab, the master switch and Settings all use the 32x16 `LolToggle`
+  pill (gold/cream on, slate/grey off), so one setting looked like two different
+  controls. All four now use `LolToggle`, with the canvas bg taken from the card or footer it
+  sits on (`lol_toggle.surface_color`) so the corners blend in. The footers keep their text as
+  a separate label that also flips the toggle when clicked. Pass 17.
+  `tests/test_list_window_chrome.py`, `tests/test_automation_editor_chrome.py`.
+- [x] 68. **P2 Settings rows with captions run into each other** — rows in Replays, Performance
+  and Diagnostics were 6px apart (`INNER_GAP`), about the same as a title-to-caption gap, so
+  "MTU 1428, Cloudflare DNS, & TCPNoDelay" read as part of "Kill background processes".
+  Captioned rows now use `SETTINGS_ROW_GAP` (12px); the hotkey and Automation & Behavior rows
+  keep 6px. Pass 17. `tests/test_settings_row_gap.py`.
+- [ ] 69. **P3 Editor copy says "Main Page"** — every editor opens with "Show Icon on Main Page"
+  / "Displays quick action toggle icon below 'Find Match' button on main page". The app has no
+  main page (it's the Play tab), and the caption is long for what it says. Suggested: "Show on
+  Play tab" / "Adds a quick on/off icon under Find Match." Field labels also switch to title
+  case ("Accept Delay (Seconds)", "VIP Invite List (Comma Separated)").
+- [ ] 70. **P3 Accounts launcher pair reads as a segmented toggle** — "Riot Client" (dark) and
+  "League Client" (gold) sit edge to edge, so they look like a two-way switch with League
+  selected. In the empty state the gold "League Client" also competes with the real primary,
+  "Add account", and repeats the Play tab's Launch Client. Make both launchers secondary
+  (same style) or move them under the account list.
+- [ ] 71. **P3 Loot offline state has a fake button** — the empty-state card shows a disabled
+  "Waiting for client" button that repeats "Loot shows up here once League is running.", and
+  the enabled Refresh button sits right below it. Show the waiting text as a status line (or
+  drop it) so the only button that looks clickable is one you can use.
+
+Pass 17 (2026-12-14): #67 and #68 closed; #69-#71 open.
+
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
     live highlight; loot opening/crafting results, item art, loot category icons; real

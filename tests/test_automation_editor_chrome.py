@@ -33,12 +33,12 @@ class AutomationEditorChromeTests(unittest.TestCase):
         return ed
 
     def _switch_rows(self, ed):
-        import customtkinter as ctk
+        from ui.components.lol_toggle import LolToggle
         rows, stack = [], list(ed.body.winfo_children())
         while stack:
             w = stack.pop()
             stack.extend(w.winfo_children())
-            if isinstance(w, ctk.CTkSwitch):
+            if isinstance(w, LolToggle):
                 rows.append(w)
         return rows
 
@@ -47,8 +47,11 @@ class AutomationEditorChromeTests(unittest.TestCase):
         switches = self._switch_rows(ed)
         self.assertEqual(len(switches), 2)  # Show Icon + VIP Invites Only
         for sw in switches:
-            # The switch carries no text of its own; its row's label does.
-            self.assertEqual(sw.cget("text"), "")
+            # The sidebar's 32x16 LolToggle (#67), blended into its card.
+            self.assertEqual((int(sw.cget("width")), int(sw.cget("height"))), (32, 16))
+            from ui.components.lol_toggle import surface_color
+            self.assertEqual(sw.cget("bg").lower(), surface_color(sw.master).lower())
+            self.assertNotEqual(sw.cget("bg").lower(), "transparent")
             self.assertEqual(sw.pack_info()["side"], "right")
             row = sw.master
             self.assertIs(row.switch, sw)

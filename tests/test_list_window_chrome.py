@@ -77,13 +77,21 @@ class ListWindowChromeTests(unittest.TestCase):
         ban = self._open(BanListWindow, root=aram.master)
         for win in (aram, ban):
             self.assertEqual(win.footer_bar.cget("height"), mod_a.FOOTER_H)
-        self.assertIsInstance(aram.chk_auto_add, ctk.CTkSwitch)
-        self.assertIsInstance(ban.sw_respect_hovers, ctk.CTkSwitch)
-        self.assertEqual(aram.chk_auto_add.cget("progress_color"),
-                         ban.sw_respect_hovers.cget("progress_color"))
+        # The app's own LolToggle, not CTkSwitch (#67).
+        from ui.components.lol_toggle import LolToggle
+        self.assertIsInstance(aram.chk_auto_add, LolToggle)
+        self.assertIsInstance(ban.sw_respect_hovers, LolToggle)
+        # Canvas background blends into the footer bar it sits on.
+        for win, sw in ((aram, aram.chk_auto_add), (ban, ban.sw_respect_hovers)):
+            self.assertEqual(sw.cget("bg").lower(), win.footer_bar.cget("fg_color").lower())
         # The switch still drives the same setting.
         aram.chk_auto_add.toggle()
         self.assertTrue(aram.config.get("aram_auto_add_played"))
+        # Clicking the label flips it too.
+        before = bool(ban._respect_hovers_var.get())
+        ban.lbl_respect_hovers._label.event_generate("<Button-1>")
+        self.assertNotEqual(bool(ban._respect_hovers_var.get()), before)
+        self.assertEqual(ban.config.get("auto_ban_respect_hovers"), not before)
 
 
 if __name__ == "__main__":

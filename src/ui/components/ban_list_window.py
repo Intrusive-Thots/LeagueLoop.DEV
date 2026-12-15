@@ -8,6 +8,7 @@ from ui.components.glyphs import ctk_glyph
 import customtkinter as ctk
 
 from ui.components.factory import get_color, get_font
+from ui.components.lol_toggle import LolToggle, bind_toggle_label, surface_color  # type: ignore
 from ui.components.priority_grid import PriorityIconGrid, CELL_PITCH
 from core.constants import SPACING_MD, SPACING_SM
 from utils.logger import Logger
@@ -71,6 +72,8 @@ class BanListWindow(ctk.CTkToplevel):
             self.overrideredirect(True)
         except Exception as exc:
             Logger.debug("BanListWindow", "__init__ suppressed an error", exc=exc)
+        # Borderless, so the Windows caption-color pass must not withdraw us.
+        self._deactivate_windows_window_header_manipulation = True
         self.resizable(True, True)
         self.configure(fg_color=get_color("colors.accent.gold", "#C8AA6E"))
 
@@ -81,7 +84,20 @@ class BanListWindow(ctk.CTkToplevel):
 
         self._build_ui()
         self._setup_dragging()
+        # Size immediately. The deferred call only recenters once the parent
+        # has a real position; without a size now, Windows never grows the
+        # borderless window to fit the footer.
+        self._set_initial_geometry()
         self.after(50, self._set_initial_geometry)
+        # Map the borderless window now. update_idletasks is not enough for
+        # Windows to realize an overrideredirect toplevel, and a click on a
+        # not-yet-viewable label does nothing.
+        try:
+            self.update()
+            self.lbl_respect_hovers._label.lift()
+            self.lift()
+        except Exception as exc:
+            Logger.debug("BanListWindow", "initial map failed", exc=exc)
         self.bind("<Configure>", self._on_resize)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         try:
@@ -147,6 +163,44 @@ class BanListWindow(ctk.CTkToplevel):
         )
         self.btn_done.pack(side="right", padx=(0, 4))
 
+        # Pack the footer before the expanding body. A borderless window on
+        # Windows keeps its default (often ~200px) size until geometry runs,
+        # and an expand-first body then unmaps this bar: the label is not
+        # viewable, so a click never reaches the toggle.
+        opts = ctk.CTkFrame(self.outer_frame, fg_color="#121C2A", height=FOOTER_H, corner_radius=0)
+        self.footer_bar = opts
+        opts.pack(fill="x", side="bottom", padx=FRAME_W, pady=(0, FRAME_W))
+        opts.pack_propagate(False)
+
+        self._respect_hovers_var = ctk.BooleanVar(
+            value=bool(self.config.get("auto_ban_respect_hovers", True))
+        )
+        # The app's LolToggle (#67), with its own clickable label.
+        sw = LolToggle(
+            opts,
+            variable=self._respect_hovers_var,
+            command=self._on_respect_toggle,
+            bg_color=surface_color(opts),
+        )
+        self.sw_respect_hovers = sw
+        sw.pack(side="left", padx=(SPACING_MD, 8), pady=SPACING_SM)
+        self.lbl_respect_hovers = ctk.CTkLabel(
+            opts,
+            text="Respect Teammate Hovers",
+            font=get_font("caption", "bold"),
+            text_color=get_color("colors.text.primary"),
+            anchor="w",
+            cursor="hand2",
+        )
+        self.lbl_respect_hovers.pack(side="left", padx=(0, 8))
+        bind_toggle_label(self.lbl_respect_hovers, sw.toggle)
+
+        ctk.CTkLabel(
+            opts,
+            text="Won't ban champs hovered by teammates",
+            font=get_font("caption"),
+            text_color=get_color("colors.text.muted"),
+        ).pack(side="left", padx=(0, 8))
 
         self.body_frame = ctk.CTkFrame(self.outer_frame, fg_color="transparent")
         self.body_frame.pack(fill="both", expand=True, padx=8, pady=(4, 4))
@@ -160,33 +214,6 @@ class BanListWindow(ctk.CTkToplevel):
             show_section_header=False,
         )
         self.grid_widget.pack(fill="both", expand=True)
-
-        # Ban-specific options footer
-        opts = ctk.CTkFrame(self.outer_frame, fg_color="#121C2A", height=FOOTER_H, corner_radius=0)
-        self.footer_bar = opts
-        opts.pack(fill="x", side="bottom", padx=FRAME_W, pady=(0, FRAME_W))
-        opts.pack_propagate(False)
-
-        self._respect_hovers_var = ctk.BooleanVar(
-            value=bool(self.config.get("auto_ban_respect_hovers", True))
-        )
-        sw = ctk.CTkSwitch(
-            opts,
-            text="Respect Teammate Hovers",
-            font=get_font("caption", "bold"),
-            variable=self._respect_hovers_var,
-            progress_color=get_color("colors.accent.gold", "#C8AA6E"),
-            command=self._on_respect_toggle,
-        )
-        self.sw_respect_hovers = sw
-        sw.pack(side="left", padx=SPACING_MD, pady=SPACING_SM)
-
-        ctk.CTkLabel(
-            opts,
-            text="Won't ban champs hovered by teammates",
-            font=get_font("caption"),
-            text_color=get_color("colors.text.muted"),
-        ).pack(side="left", padx=(0, 8))
 
     def _on_respect_toggle(self):
         self.config.set("auto_ban_respect_hovers", bool(self._respect_hovers_var.get()))

@@ -30,6 +30,11 @@ from core.constants import (  # type: ignore
     SECTION_GAP, CARD_PAD, INNER_GAP, CARD_RADIUS, BTN_HEIGHT, FOOTER_HEIGHT
 )
 
+# Gap between Settings rows that carry a caption. At INNER_GAP (6px) a row's
+# last caption line sat as close to the next row's title as to its own, so
+# "TCPNoDelay" read as part of "Kill background processes" (#68).
+SETTINGS_ROW_GAP = SPACING_MD
+
 class SidebarWidget(ctk.CTkFrame):
     """The main layout component containing the sidebar navigation, header, and primary content area."""
     def __init__(self, master, toggle_callback, config, lcu=None, assets=None, scraper=None):
@@ -420,17 +425,34 @@ class SidebarWidget(ctk.CTkFrame):
         )
         CTkTooltip(self.requeue_button, "Cancel and re-enter matchmaking queue")
 
+        # Queue (#63): leaving the queue is the everyday move, so the queue row
+        # is Requeue + Cancel. Dodge quits the whole client and only belongs in
+        # champ select.
+        self.cancel_queue_button = make_button(
+            self.quick_actions_frame,
+            text="Cancel",
+            style="secondary",
+            font=get_font("body", "bold"),
+            height=BTN_HEIGHT,
+            border_width=1,
+            border_color=get_color("colors.accent.primary", "#F0E6D2"),
+            command=self._cancel_queue,
+        )
+        CTkTooltip(self.cancel_queue_button, "Leave the matchmaking queue")
+
+        # Dodge (#64): destructive (quits the client, dodge penalty applies), so
+        # it is drawn as a danger action at full height and needs two clicks.
         self.dodge_button = make_button(
             self.quick_actions_frame,
             text="Dodge",
-            style="secondary",
+            style="danger",
             font=get_font("body", "bold"),
-            height=32,
-            border_width=1,
-            border_color=get_color("colors.accent.primary", "#F0E6D2"),
+            height=BTN_HEIGHT,
             command=self._force_dodge,
         )
-        CTkTooltip(self.dodge_button, "Force quit the client to dodge the lobby")
+        self._dodge_armed = False
+        self._dodge_disarm_job = None
+        CTkTooltip(self.dodge_button, "Quit the League client to dodge. Dodge penalties apply. Click twice to confirm.")
 
         self.play_again_button = make_button(
             self.queue_actions_container,
@@ -754,7 +776,7 @@ class SidebarWidget(ctk.CTkFrame):
             justify="left",
             anchor="w",
         )
-        self.lbl_replay_folder.pack(fill="x", pady=(0, INNER_GAP))
+        self.lbl_replay_folder.pack(fill="x", pady=(0, SETTINGS_ROW_GAP))
 
         self.row_replay_recent = SettingsActionRow(
             card_replays,
@@ -876,7 +898,7 @@ class SidebarWidget(ctk.CTkFrame):
             command=_on_fix_ping,
             tooltip_text="Optimize gaming latency and eliminate cellular packet fragmentation"
         )
-        self.row_fix_ping.pack(fill="x", pady=(0, INNER_GAP))
+        self.row_fix_ping.pack(fill="x", pady=(0, SETTINGS_ROW_GAP))
 
         self.row_kill_proc = SettingsActionRow(
             card_sys,
@@ -923,7 +945,7 @@ class SidebarWidget(ctk.CTkFrame):
             command=_on_debug_mode_toggle,
             tooltip_text="When enabled, every action logs details and captures a window screenshot to disk"
         )
-        self.row_debug_mode.pack(fill="x", pady=(0, INNER_GAP))
+        self.row_debug_mode.pack(fill="x", pady=(0, SETTINGS_ROW_GAP))
 
         def _open_screenshots_dir():
             from services.debug_tracker import DebugTracker
@@ -2262,7 +2284,67 @@ class SidebarWidget(ctk.CTkFrame):
                     self._requeue_in_flight = False
             threading.Thread(target=_execute, daemon=True).start()
 
+    _DODGE_ARM_MS = 3000
+    _DODGE_ARMED_EDGE = "#E0574B"
+
+    def _arm_dodge(self):
+        """First Dodge click (#64): ask for a second one instead of quitting."""
+        self._dodge_armed = True
+        btn = self.dodge_button
+        btn.configure(text="Click again to dodge", text_color="#FFB4AD")
+        try:
+            ctk.CTkFrame.configure(btn, fg_color=self._DODGE_ARMED_EDGE)
+        except Exception as exc:
+            Logger.debug("AppSidebar", "dodge arm colour suppressed an error", exc=exc)
+        self._dodge_disarm_job = self.after(self._DODGE_ARM_MS, self._disarm_dodge)
+
+    def _disarm_dodge(self):
+        job = getattr(self, "_dodge_disarm_job", None)
+        self._dodge_disarm_job = None
+        if job is not None:
+            try:
+                self.after_cancel(job)
+            except Exception as exc:
+                Logger.debug("AppSidebar", "dodge disarm timer already gone", exc=exc)
+        if not getattr(self, "_dodge_armed", False):
+            return
+        self._dodge_armed = False
+        btn = getattr(self, "dodge_button", None)
+        if btn is None:
+            return
+        try:
+            btn.configure(text="Dodge", text_color="#FF7A70")
+            ctk.CTkFrame.configure(btn, fg_color="#B9473D")
+        except Exception as exc:
+            Logger.debug("AppSidebar", "dodge disarm suppressed an error", exc=exc)
+
+    def _cancel_queue(self):
+        """Leave matchmaking (#63). Same call the power button and Find Match use."""
+        if not self.lcu:
+            return
+        if getattr(self, "_cancel_queue_in_flight", False):
+            Logger.debug("AppSidebar", "Cancel queue already in flight; ignoring duplicate trigger.")
+            return
+        self._cancel_queue_in_flight = True
+
+        def _execute():
+            try:
+                res = self.lcu.request("DELETE", "/lol-lobby/v2/lobby/matchmaking/search")
+                if res is not None and getattr(res, "status_code", 0) in (200, 204):
+                    self.after(0, lambda: self.update_action_log("Matchmaking Cancelled."))
+                else:
+                    self.after(0, lambda: self.update_action_log("Couldn't leave the queue - check the client."))
+            except Exception as e:
+                self.after(0, lambda e=e: self.update_action_log(f"Cancel queue error: {e}"))
+            finally:
+                self._cancel_queue_in_flight = False
+        threading.Thread(target=_execute, daemon=True).start()
+
     def _force_dodge(self):
+        if not getattr(self, "_dodge_armed", False):
+            self._arm_dodge()
+            return
+        self._disarm_dodge()
         if self.lcu:
             if getattr(self, "_dodge_in_flight", False):
                 Logger.debug("AppSidebar", "Dodge already in flight; ignoring duplicate trigger.")
@@ -2308,10 +2390,23 @@ class SidebarWidget(ctk.CTkFrame):
         if hasattr(self, "quick_actions_frame"):
             self.quick_actions_frame.pack_forget()
         if hasattr(self, "play_again_button"):
-            self.play_again_button.pack(fill="x", pady=0)
+            self._pack_phase_action(self.play_again_button)
+
+    def _pack_phase_action(self, widget):
+        """Pack the current phase action into Find Match's slot (#65).
+
+        Find Match, Requeue + Cancel, Dodge and Play Again are the same "main
+        action" in different phases, so they all sit above the quick-icon row
+        instead of jumping below it once the phase changes.
+        """
+        bar = getattr(self, "quick_icon_bar", None)
+        if bar is not None and bool(bar.winfo_manager()):
+            widget.pack(fill="x", pady=0, before=bar)
+        else:
+            widget.pack(fill="x", pady=0)
 
     def _show_quick_actions(self, show_requeue: bool = True):
-        """Reveal the Requeue & Dodge buttons during active matchmaking phases."""
+        """Reveal Requeue + Cancel (queue) or Dodge (champ select) in the phase-action slot."""
         if hasattr(self, "btn_launch_client") and bool(self.btn_launch_client.winfo_manager()):
             self.btn_launch_client.pack_forget()
         if hasattr(self, "quick_actions_frame"):
@@ -2320,18 +2415,24 @@ class SidebarWidget(ctk.CTkFrame):
             if hasattr(self, "play_again_button"):
                 self.play_again_button.pack_forget()
             
+            self._disarm_dodge()
             if show_requeue:
+                # Queue: Requeue + Cancel (#63). No Dodge — there is nothing to dodge yet.
+                self.dodge_button.grid_remove()
                 self.requeue_button.grid(row=0, column=0, padx=(0, 4), pady=0, sticky="ew")
-                self.dodge_button.grid(row=0, column=1, padx=(4, 0), pady=0, sticky="ew")
+                self.cancel_queue_button.grid(row=0, column=1, padx=(4, 0), pady=0, sticky="ew")
             else:
                 self.requeue_button.grid_remove()
+                self.cancel_queue_button.grid_remove()
                 self.dodge_button.grid(row=0, column=0, columnspan=2, padx=0, pady=0, sticky="ew")
-            self.quick_actions_frame.pack(fill="x", pady=0)
+            self._pack_phase_action(self.quick_actions_frame)
 
     def _hide_quick_actions(self, show_find_match=True):
-        """Hide the Requeue & Dodge buttons when idle or in-game."""
+        """Hide Requeue, Cancel and Dodge when idle or in-game."""
         if hasattr(self, "quick_actions_frame"):
+            self._disarm_dodge()
             self.requeue_button.grid_remove()
+            self.cancel_queue_button.grid_remove()
             self.dodge_button.grid_remove()
             self.quick_actions_frame.pack_forget()
             
@@ -2341,10 +2442,7 @@ class SidebarWidget(ctk.CTkFrame):
             if show_find_match and hasattr(self, "btn_find_match"):
                 # Keep Find Match above the quick-icon row (pack order matters)
                 self.btn_find_match.pack_forget()
-                if hasattr(self, "quick_icon_bar") and bool(self.quick_icon_bar.winfo_manager()):
-                    self.btn_find_match.pack(fill="x", pady=0, before=self.quick_icon_bar)
-                else:
-                    self.btn_find_match.pack(fill="x", pady=0)
+                self._pack_phase_action(self.btn_find_match)
             elif not show_find_match and hasattr(self, "btn_find_match"):
                 self.btn_find_match.pack_forget()
 

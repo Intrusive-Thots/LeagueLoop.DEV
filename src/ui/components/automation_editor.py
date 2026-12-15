@@ -7,6 +7,7 @@ import customtkinter as ctk  # type: ignore
 from ui.components.scroll_autohide import autohide_scrollbar
 
 from ui.components.factory import get_color, get_font  # type: ignore
+from ui.components.lol_toggle import LolToggle, bind_toggle_label, surface_color  # type: ignore
 from core.constants import SPACING_SM, SPACING_MD  # type: ignore
 from utils.logger import Logger
 
@@ -25,6 +26,12 @@ def _wrapped_lines(text, measure, width):
             cur = trial
     return lines
 
+
+# Editor width; height fits the content up to EDITOR_MAX_H, then the body
+# scrolls (#66). EDITOR_MIN_H keeps a one-row editor from looking like a toast.
+EDITOR_W = 380
+EDITOR_MAX_H = 480
+EDITOR_MIN_H = 220
 
 # Caption wrap inside the 380px dialog's 12px-padded cards (body − scrollbar − padding).
 FORM_WRAP = 300
@@ -60,7 +67,13 @@ class AutomationEditor(ctk.CTkToplevel):
             self.overrideredirect(True)
         except Exception as exc:
             Logger.debug("AutomationEditor", "__init__ suppressed an error", exc=exc)
-        self.geometry("380x480")
+        # No OS titlebar to recolor. CTkToplevel.resizable() on Windows still
+        # schedules a caption-color pass that withdraws the window; a withdrawn
+        # Save button then reports a 1px box at the origin, so the fitted
+        # editor looks like it has a ~475px empty gap under the footer.
+        self._deactivate_windows_window_header_manipulation = True
+        self._editor_h = EDITOR_MAX_H
+        self.geometry(f"{EDITOR_W}x{EDITOR_MAX_H}")
         self.resizable(False, False)
         self.configure(fg_color=get_color("colors.accent.gold", "#C8AA6E"))
         
@@ -89,7 +102,7 @@ class AutomationEditor(ctk.CTkToplevel):
         try:
             parent = self.master.winfo_toplevel()
             from ui.components.window_place import centre_on
-            centre_on(self, parent, 380, 480)
+            centre_on(self, parent, EDITOR_W, self._editor_h)
             try:
                 self.attributes("-topmost", True)
             except Exception as exc:
@@ -178,6 +191,36 @@ class AutomationEditor(ctk.CTkToplevel):
 
         self._setup_drag(header)
 
+        # Footer is packed before the expanding body. On Windows a borderless
+        # toplevel stays at its default size until geometry is applied, and an
+        # expand-first body then consumes that size and unmaps the footer.
+        footer = ctk.CTkFrame(self.outer_frame, fg_color="transparent", height=50)
+        footer.pack(fill="x", side="bottom", padx=SPACING_MD, pady=(0, SPACING_MD))
+
+        ctk.CTkButton(
+            footer, text="Cancel", width=100, height=34,
+            font=get_font("body", "bold"),
+            fg_color=get_color("colors.background.card", "#1E2328"),
+            text_color=get_color("colors.text.primary"),
+            hover_color=get_color("colors.state.hover"),
+            border_width=1,
+            border_color=get_color("colors.border.subtle", "#3A4654"),
+            command=self._on_cancel,
+            cursor="hand2",
+        ).pack(side="right", padx=(SPACING_SM, 0))
+
+        ctk.CTkButton(
+            footer, text="Save", width=100, height=34,
+            font=get_font("body", "bold"),
+            fg_color=get_color("colors.accent.gold", "#C8AA6E"),
+            text_color="#0A1428",
+            hover_color="#A88B4A",
+            border_width=1,
+            border_color="#E0C98A",
+            command=self._on_save,
+            cursor="hand2",
+        ).pack(side="right")
+
         # ── Body ──
         self.body = ctk.CTkScrollableFrame(
             self.outer_frame, fg_color="transparent",
@@ -215,34 +258,51 @@ class AutomationEditor(ctk.CTkToplevel):
             ).pack(pady=SPACING_MD)
 
         self._balance_captions()
+        self._fit_to_content()
+        # Fonts and the scrollable frame report their real height only once
+        # the toplevel is mapped. Windows in particular returns the stretched
+        # canvas height from winfo_reqheight until then, which left the
+        # editor at the old 480px with the footer not at the bottom.
+        self.bind("<Map>", self._fit_on_map, add="+")
 
-        # ── Footer ──
-        footer = ctk.CTkFrame(self.outer_frame, fg_color="transparent", height=50)
-        footer.pack(fill="x", padx=SPACING_MD, pady=(0, SPACING_MD))
+    def _fit_on_map(self, _event=None):
+        """One more fit after the window is on screen and sizes are real."""
+        if getattr(self, "_fitted_on_map", False):
+            return
+        self._fitted_on_map = True
+        self._fit_to_content()
 
-        ctk.CTkButton(
-            footer, text="Cancel", width=100, height=34,
-            font=get_font("body", "bold"),
-            fg_color=get_color("colors.background.card", "#1E2328"),
-            text_color=get_color("colors.text.primary"),
-            hover_color=get_color("colors.state.hover"),
-            border_width=1,
-            border_color=get_color("colors.border.subtle", "#3A4654"),
-            command=self._on_cancel,
-            cursor="hand2",
-        ).pack(side="right", padx=(SPACING_SM, 0))
+    def _fit_to_content(self):
+        """Size the editor to its form instead of a fixed 380x480 (#66).
 
-        ctk.CTkButton(
-            footer, text="Save", width=100, height=34,
-            font=get_font("body", "bold"),
-            fg_color=get_color("colors.accent.gold", "#C8AA6E"),
-            text_color="#0A1428",
-            hover_color="#A88B4A",
-            border_width=1,
-            border_color="#E0C98A",
-            command=self._on_save,
-            cursor="hand2",
-        ).pack(side="right")
+        Short forms (Skip Stats, Auto Accept) left 70-150px of empty card
+        above Save/Cancel. The body's canvas is set to the content height and
+        the window follows it; past EDITOR_MAX_H the body keeps the overflow
+        and scrolls, so the footer is never squeezed out.
+
+        The canvas is collapsed before measuring. The editor opens at
+        EDITOR_MAX_H with the body packed to expand, and on Windows
+        ``winfo_reqheight`` of that already-stretched inner frame reports the
+        stretched height, so the window never shrinks and Save sits under a
+        tall empty region.
+        """
+        try:
+            ws = self._get_window_scaling() or 1.0
+            bs = self.body._get_widget_scaling() or 1.0
+            self.body.configure(height=1)
+            self.update_idletasks()
+            content = max(1, round(self.body.winfo_reqheight() / bs))
+            self.body.configure(height=content)
+            self.update_idletasks()
+            need = round(self.outer_frame.winfo_reqheight() / ws)
+            if need > EDITOR_MAX_H:
+                self.body.configure(height=max(1, content - (need - EDITOR_MAX_H)))
+                self.update_idletasks()
+                need = round(self.outer_frame.winfo_reqheight() / ws)
+            self._editor_h = max(EDITOR_MIN_H, min(EDITOR_MAX_H, need))
+            self.geometry(f"{EDITOR_W}x{self._editor_h}")
+        except Exception as exc:
+            Logger.debug("AutomationEditor", "_fit_to_content kept the default size", exc=exc)
 
     def _balance_captions(self):
         """Even out two-line captions so none ends on a one-word orphan.
@@ -544,12 +604,10 @@ class AutomationEditor(ctk.CTkToplevel):
         the label flips the switch too, like a native switch's own text.
         """
         row = ctk.CTkFrame(parent, fg_color="transparent")
-        sw = ctk.CTkSwitch(
-            row, text="",
-            variable=variable,
-            progress_color=get_color("colors.accent.gold", "#C8AA6E"),
-            width=40,
-        )
+        # The sidebar's own 32x16 LolToggle, not CTkSwitch (thin track and an
+        # oversized grey knob): the same setting looks the same in the editor
+        # as on the Auto tab (#67).
+        sw = LolToggle(row, variable=variable, bg_color=surface_color(parent))
         sw.pack(side="right")
         lbl = ctk.CTkLabel(
             row, text=text,
@@ -559,7 +617,7 @@ class AutomationEditor(ctk.CTkToplevel):
             cursor="hand2",
         )
         lbl.pack(side="left", fill="x", expand=True)
-        lbl.bind("<Button-1>", lambda _e: sw.toggle())
+        bind_toggle_label(lbl, sw.toggle)
         row.switch = sw
         row.label = lbl
         return row
