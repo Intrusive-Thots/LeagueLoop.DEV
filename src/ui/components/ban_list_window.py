@@ -72,6 +72,8 @@ class BanListWindow(ctk.CTkToplevel):
             self.overrideredirect(True)
         except Exception as exc:
             Logger.debug("BanListWindow", "__init__ suppressed an error", exc=exc)
+        # Borderless, so the Windows caption-color pass must not withdraw us.
+        self._deactivate_windows_window_header_manipulation = True
         self.resizable(True, True)
         self.configure(fg_color=get_color("colors.accent.gold", "#C8AA6E"))
 
@@ -82,6 +84,10 @@ class BanListWindow(ctk.CTkToplevel):
 
         self._build_ui()
         self._setup_dragging()
+        # Size immediately. The deferred call only recenters once the parent
+        # has a real position; without a size now, Windows never grows the
+        # borderless window to fit the footer.
+        self._set_initial_geometry()
         self.after(50, self._set_initial_geometry)
         self.bind("<Configure>", self._on_resize)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -148,21 +154,10 @@ class BanListWindow(ctk.CTkToplevel):
         )
         self.btn_done.pack(side="right", padx=(0, 4))
 
-
-        self.body_frame = ctk.CTkFrame(self.outer_frame, fg_color="transparent")
-        self.body_frame.pack(fill="both", expand=True, padx=8, pady=(4, 4))
-
-        self.grid_widget = PriorityIconGrid(
-            self.body_frame,
-            self.config,
-            self.assets,
-            expanded=True,
-            list_kind="ban",
-            show_section_header=False,
-        )
-        self.grid_widget.pack(fill="both", expand=True)
-
-        # Ban-specific options footer
+        # Pack the footer before the expanding body. A borderless window on
+        # Windows keeps its default (often ~200px) size until geometry runs,
+        # and an expand-first body then unmaps this bar: the label is not
+        # viewable, so a click never reaches the toggle.
         opts = ctk.CTkFrame(self.outer_frame, fg_color="#121C2A", height=FOOTER_H, corner_radius=0)
         self.footer_bar = opts
         opts.pack(fill="x", side="bottom", padx=FRAME_W, pady=(0, FRAME_W))
@@ -196,6 +191,19 @@ class BanListWindow(ctk.CTkToplevel):
             font=get_font("caption"),
             text_color=get_color("colors.text.muted"),
         ).pack(side="left", padx=(0, 8))
+
+        self.body_frame = ctk.CTkFrame(self.outer_frame, fg_color="transparent")
+        self.body_frame.pack(fill="both", expand=True, padx=8, pady=(4, 4))
+
+        self.grid_widget = PriorityIconGrid(
+            self.body_frame,
+            self.config,
+            self.assets,
+            expanded=True,
+            list_kind="ban",
+            show_section_header=False,
+        )
+        self.grid_widget.pack(fill="both", expand=True)
 
     def _on_respect_toggle(self):
         self.config.set("auto_ban_respect_hovers", bool(self._respect_hovers_var.get()))

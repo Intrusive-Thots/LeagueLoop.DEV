@@ -81,6 +81,8 @@ class AramListWindow(ctk.CTkToplevel):
             self.overrideredirect(True)
         except Exception as exc:
             Logger.debug("AramListWindow", "__init__ suppressed an error", exc=exc)
+        # Borderless, so the Windows caption-color pass must not withdraw us.
+        self._deactivate_windows_window_header_manipulation = True
         self.resizable(True, True)
         self.configure(fg_color=get_color("colors.accent.gold", "#C8AA6E"))
 
@@ -92,6 +94,8 @@ class AramListWindow(ctk.CTkToplevel):
         self._build_ui()
         self._setup_dragging()
 
+        # Size immediately; the deferred call recenters once the parent is placed.
+        self._set_initial_geometry()
         self.after(50, self._set_initial_geometry)
         self.bind("<Configure>", self._on_resize)
         self.protocol("WM_DELETE_WINDOW", self._on_close)

@@ -67,6 +67,11 @@ class AutomationEditor(ctk.CTkToplevel):
             self.overrideredirect(True)
         except Exception as exc:
             Logger.debug("AutomationEditor", "__init__ suppressed an error", exc=exc)
+        # No OS titlebar to recolor. CTkToplevel.resizable() on Windows still
+        # schedules a caption-color pass that withdraws the window; a withdrawn
+        # Save button then reports a 1px box at the origin, so the fitted
+        # editor looks like it has a ~475px empty gap under the footer.
+        self._deactivate_windows_window_header_manipulation = True
         self._editor_h = EDITOR_MAX_H
         self.geometry(f"{EDITOR_W}x{EDITOR_MAX_H}")
         self.resizable(False, False)
@@ -186,6 +191,36 @@ class AutomationEditor(ctk.CTkToplevel):
 
         self._setup_drag(header)
 
+        # Footer is packed before the expanding body. On Windows a borderless
+        # toplevel stays at its default size until geometry is applied, and an
+        # expand-first body then consumes that size and unmaps the footer.
+        footer = ctk.CTkFrame(self.outer_frame, fg_color="transparent", height=50)
+        footer.pack(fill="x", side="bottom", padx=SPACING_MD, pady=(0, SPACING_MD))
+
+        ctk.CTkButton(
+            footer, text="Cancel", width=100, height=34,
+            font=get_font("body", "bold"),
+            fg_color=get_color("colors.background.card", "#1E2328"),
+            text_color=get_color("colors.text.primary"),
+            hover_color=get_color("colors.state.hover"),
+            border_width=1,
+            border_color=get_color("colors.border.subtle", "#3A4654"),
+            command=self._on_cancel,
+            cursor="hand2",
+        ).pack(side="right", padx=(SPACING_SM, 0))
+
+        ctk.CTkButton(
+            footer, text="Save", width=100, height=34,
+            font=get_font("body", "bold"),
+            fg_color=get_color("colors.accent.gold", "#C8AA6E"),
+            text_color="#0A1428",
+            hover_color="#A88B4A",
+            border_width=1,
+            border_color="#E0C98A",
+            command=self._on_save,
+            cursor="hand2",
+        ).pack(side="right")
+
         # ── Body ──
         self.body = ctk.CTkScrollableFrame(
             self.outer_frame, fg_color="transparent",
@@ -223,35 +258,18 @@ class AutomationEditor(ctk.CTkToplevel):
             ).pack(pady=SPACING_MD)
 
         self._balance_captions()
+        self._fit_to_content()
+        # Fonts and the scrollable frame report their real height only once
+        # the toplevel is mapped. Windows in particular returns the stretched
+        # canvas height from winfo_reqheight until then, which left the
+        # editor at the old 480px with the footer not at the bottom.
+        self.bind("<Map>", self._fit_on_map, add="+")
 
-        # ── Footer ──
-        footer = ctk.CTkFrame(self.outer_frame, fg_color="transparent", height=50)
-        footer.pack(fill="x", padx=SPACING_MD, pady=(0, SPACING_MD))
-
-        ctk.CTkButton(
-            footer, text="Cancel", width=100, height=34,
-            font=get_font("body", "bold"),
-            fg_color=get_color("colors.background.card", "#1E2328"),
-            text_color=get_color("colors.text.primary"),
-            hover_color=get_color("colors.state.hover"),
-            border_width=1,
-            border_color=get_color("colors.border.subtle", "#3A4654"),
-            command=self._on_cancel,
-            cursor="hand2",
-        ).pack(side="right", padx=(SPACING_SM, 0))
-
-        ctk.CTkButton(
-            footer, text="Save", width=100, height=34,
-            font=get_font("body", "bold"),
-            fg_color=get_color("colors.accent.gold", "#C8AA6E"),
-            text_color="#0A1428",
-            hover_color="#A88B4A",
-            border_width=1,
-            border_color="#E0C98A",
-            command=self._on_save,
-            cursor="hand2",
-        ).pack(side="right")
-
+    def _fit_on_map(self, _event=None):
+        """One more fit after the window is on screen and sizes are real."""
+        if getattr(self, "_fitted_on_map", False):
+            return
+        self._fitted_on_map = True
         self._fit_to_content()
 
     def _fit_to_content(self):
@@ -261,17 +279,26 @@ class AutomationEditor(ctk.CTkToplevel):
         above Save/Cancel. The body's canvas is set to the content height and
         the window follows it; past EDITOR_MAX_H the body keeps the overflow
         and scrolls, so the footer is never squeezed out.
+
+        The canvas is collapsed before measuring. The editor opens at
+        EDITOR_MAX_H with the body packed to expand, and on Windows
+        ``winfo_reqheight`` of that already-stretched inner frame reports the
+        stretched height, so the window never shrinks and Save sits under a
+        tall empty region.
         """
         try:
-            self.update_idletasks()
             ws = self._get_window_scaling() or 1.0
             bs = self.body._get_widget_scaling() or 1.0
+            self.body.configure(height=1)
+            self.update_idletasks()
             content = max(1, round(self.body.winfo_reqheight() / bs))
             self.body.configure(height=content)
             self.update_idletasks()
             need = round(self.outer_frame.winfo_reqheight() / ws)
             if need > EDITOR_MAX_H:
                 self.body.configure(height=max(1, content - (need - EDITOR_MAX_H)))
+                self.update_idletasks()
+                need = round(self.outer_frame.winfo_reqheight() / ws)
             self._editor_h = max(EDITOR_MIN_H, min(EDITOR_MAX_H, need))
             self.geometry(f"{EDITOR_W}x{self._editor_h}")
         except Exception as exc:
