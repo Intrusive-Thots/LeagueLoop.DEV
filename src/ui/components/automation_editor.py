@@ -7,7 +7,7 @@ import customtkinter as ctk  # type: ignore
 from ui.components.scroll_autohide import autohide_scrollbar
 
 from ui.components.factory import get_color, get_font  # type: ignore
-from ui.components.lol_toggle import LolToggle, surface_color  # type: ignore
+from ui.components.lol_toggle import LolToggle, bind_toggle_label, surface_color  # type: ignore
 from core.constants import SPACING_SM, SPACING_MD  # type: ignore
 from utils.logger import Logger
 
@@ -617,7 +617,7 @@ class AutomationEditor(ctk.CTkToplevel):
             cursor="hand2",
         )
         lbl.pack(side="left", fill="x", expand=True)
-        lbl.bind("<Button-1>", lambda _e: sw.toggle())
+        bind_toggle_label(lbl, sw.toggle)
         row.switch = sw
         row.label = lbl
         return row

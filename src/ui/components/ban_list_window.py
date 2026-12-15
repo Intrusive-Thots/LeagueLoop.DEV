@@ -8,7 +8,7 @@ from ui.components.glyphs import ctk_glyph
 import customtkinter as ctk
 
 from ui.components.factory import get_color, get_font
-from ui.components.lol_toggle import LolToggle, surface_color  # type: ignore
+from ui.components.lol_toggle import LolToggle, bind_toggle_label, surface_color  # type: ignore
 from ui.components.priority_grid import PriorityIconGrid, CELL_PITCH
 from core.constants import SPACING_MD, SPACING_SM
 from utils.logger import Logger
@@ -89,6 +89,15 @@ class BanListWindow(ctk.CTkToplevel):
         # borderless window to fit the footer.
         self._set_initial_geometry()
         self.after(50, self._set_initial_geometry)
+        # Map the borderless window now. update_idletasks is not enough for
+        # Windows to realize an overrideredirect toplevel, and a click on a
+        # not-yet-viewable label does nothing.
+        try:
+            self.update()
+            self.lbl_respect_hovers._label.lift()
+            self.lift()
+        except Exception as exc:
+            Logger.debug("BanListWindow", "initial map failed", exc=exc)
         self.bind("<Configure>", self._on_resize)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         try:
@@ -180,10 +189,11 @@ class BanListWindow(ctk.CTkToplevel):
             text="Respect Teammate Hovers",
             font=get_font("caption", "bold"),
             text_color=get_color("colors.text.primary"),
+            anchor="w",
             cursor="hand2",
         )
         self.lbl_respect_hovers.pack(side="left", padx=(0, 8))
-        self.lbl_respect_hovers.bind("<Button-1>", lambda _e: sw.toggle())
+        bind_toggle_label(self.lbl_respect_hovers, sw.toggle)
 
         ctk.CTkLabel(
             opts,

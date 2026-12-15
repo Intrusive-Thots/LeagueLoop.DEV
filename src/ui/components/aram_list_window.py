@@ -7,7 +7,7 @@ import ctypes.wintypes  # `import ctypes` alone does not provide this
 from ui.components.glyphs import ctk_glyph
 import customtkinter as ctk
 from ui.components.factory import get_color, get_font
-from ui.components.lol_toggle import LolToggle, surface_color  # type: ignore
+from ui.components.lol_toggle import LolToggle, bind_toggle_label, surface_color  # type: ignore
 from ui.components.priority_grid import PriorityIconGrid, CELL_PITCH
 from core.constants import SPACING_MD, SPACING_SM
 from utils.logger import Logger
@@ -230,7 +230,7 @@ class AramListWindow(ctk.CTkToplevel):
             cursor="hand2",
         )
         self.lbl_auto_add.pack(side="left")
-        self.lbl_auto_add.bind("<Button-1>", lambda _e: self.chk_auto_add.toggle())
+        bind_toggle_label(self.lbl_auto_add, self.chk_auto_add.toggle)
 
         def _on_pos_change(choice):
             pos = "top" if "Top" in choice else "bottom"
