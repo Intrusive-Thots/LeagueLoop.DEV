@@ -230,7 +230,7 @@ class AutomationEditor(ctk.CTkToplevel):
         autohide_scrollbar(self.body)
         self.body.pack(fill="both", expand=True, padx=SPACING_MD, pady=SPACING_MD)
 
-        # Common setting card for quick icon visibility on main page
+        # Common setting card: show this automation's quick icon on the Play tab
         self._build_common_show_icon()
 
         # Build form fields based on automation type
@@ -350,7 +350,7 @@ class AutomationEditor(ctk.CTkToplevel):
     def _build_auto_accept(self):
         """Auto Accept settings form."""
         ctk.CTkLabel(
-            self.form, text="Accept Delay (Seconds)",
+            self.form, text="Accept Delay",
             font=get_font("body", "bold"), text_color=get_color("colors.text.primary")
         ).pack(anchor="w", pady=(0, 4))
 
@@ -389,7 +389,7 @@ class AutomationEditor(ctk.CTkToplevel):
         )
 
         ctk.CTkLabel(
-            self.form, text="VIP Invite List (Comma Separated)",
+            self.form, text="VIP Invite List",
             font=get_font("body", "bold"), text_color=get_color("colors.text.primary")
         ).pack(anchor="w", pady=(0, 4))
 
@@ -415,7 +415,7 @@ class AutomationEditor(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             self.form,
-            text="If VIP Invites Only is enabled, Auto-Join will only auto-accept lobby invites from summoners in your VIP list.",
+            text="With VIP Invites Only on, Auto-Join only accepts invites from these summoners. Separate names with commas.",
             font=get_font("caption"), text_color=get_color("colors.text.muted"),
             wraplength=FORM_WRAP, justify="left"
         ).pack(anchor="w")
@@ -623,7 +623,7 @@ class AutomationEditor(ctk.CTkToplevel):
         return row
 
     def _build_common_show_icon(self):
-        """Standard setting for enabling/disabling the mainpage quick access icon."""
+        """Show/hide this automation's quick on/off icon under Find Match (Play tab)."""
         card = ctk.CTkFrame(
             self.body,
             fg_color=get_color("colors.background.card", "#192230"),
@@ -640,10 +640,10 @@ class AutomationEditor(ctk.CTkToplevel):
         val = bool(self.config.get(config_key, True))
         self._show_icon_var = ctk.BooleanVar(value=val)
 
-        self._toggle_row(inner, "Show Icon on Main Page", self._show_icon_var).pack(fill="x")
+        self._toggle_row(inner, "Show on Play Tab", self._show_icon_var).pack(fill="x")
 
         sub = ctk.CTkLabel(
-            card, text="Displays quick action toggle icon below 'Find Match' button on main page",
+            card, text="Adds a quick on/off icon under Find Match.",
             font=get_font("caption"),
             text_color=get_color("colors.text.muted"),
             wraplength=FORM_WRAP, justify="left",
