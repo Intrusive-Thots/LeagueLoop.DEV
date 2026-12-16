@@ -426,6 +426,34 @@ in shared components. #23 stays parked.
 
 Pass 21 (2026-12-16): #76 and #77 closed; only #23 (live client) remains.
 
+## Pass 22 audit (2026-12-16, whole app, offline fixtures)
+Re-rendered all five tabs, Settings scrolled to the bottom, the "Match found" toast, the
+friend-list and queue-mode menus, About, the mini player, the Auto Accept / Friend
+Auto-Join / Skip Stats / Auto Honor editors, the auto-ban and ARAM priority windows (idle
+and in edit mode) and the phase flow (idle → Matchmaking → ChampSelect → armed Dodge →
+post-game), with edge measurements on the editors, plus a keyboard check of every popup.
+The tabs, phase row and toasts hold up after pass 21; the issues are in the popups.
+Priority order. #23 stays parked.
+
+- [x] 78. **P2 List windows show two "Done" buttons in edit mode** — entering edit mode
+  turned the list header's "Edit" into a red "Done", a few pixels from the window's gold
+  "Done" that closes the window. Two controls with one name, and the red read as
+  destructive though leaving edit mode deletes nothing. The toggle now reads
+  "Stop editing" in gold and goes back to "Edit". Pass 22. `tests/test_pass22_audit.py`.
+- [x] 79. **P2 Borderless popups ignore Escape** — the automation editors (modal, with a
+  grab) and the auto-ban / ARAM list windows have no OS title bar and no Escape binding,
+  so the keyboard way out was Tab-ing to Cancel/Done (About already closed on Escape).
+  Escape now cancels an editor without saving; in a list window it backs out one layer
+  (import preview, then edit mode, then a typed search and its suggestions) and then
+  closes like Done. Pass 22. `tests/test_pass22_audit.py`.
+- [ ] 80. **P3 Editor cards sit 5px inside the Save/Cancel edge** — the editor body is a
+  CTkScrollableFrame packed at 12px, and its canvas adds its own ~5px inset, so the
+  cards run 17px from the frame while the header title and the Save/Cancel pair sit at
+  12px: Cancel's right edge overhangs the cards by 6px in every editor (measured at
+  801 vs 807 in Auto Accept, Skip Stats, Auto Honor).
+
+Pass 22 (2026-12-16): #78 and #79 closed; #80 open.
+
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
     live highlight; loot opening/crafting results, item art, loot category icons; real
