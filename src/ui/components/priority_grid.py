@@ -787,6 +787,7 @@ class PriorityIconGrid(ctk.CTkFrame):
         self._icon_widgets.clear()
 
         names = self._get_priority_list()
+        self._anchor_grid(bool(names))
 
         # Item #141: Update count badge
         if hasattr(self, "lbl_count"):
@@ -855,6 +856,24 @@ class PriorityIconGrid(ctk.CTkFrame):
                         Logger.debug("PriorityGrid", "_batch suppressed an error", exc=exc)
 
         _batch(0)
+
+    def _anchor_grid(self, has_items: bool):
+        """#76: a ranked list reads from the left edge, not from mid-window.
+
+        The grid frame is only as wide as its columns, so pack's default
+        centre anchor floated a short list (three bans, a ten-champion ARAM
+        list) in the middle of the wide list window, away from the header
+        and the search row. Items start at the content's left edge; the
+        empty "Add Champion" tile stays centred as an empty state.
+        """
+        gp = getattr(self, "grid_parent", None)
+        if gp is None:
+            return
+        try:
+            if gp.winfo_manager() == "pack":
+                gp.pack_configure(anchor="w" if has_items else "center")
+        except Exception as exc:
+            Logger.debug("PriorityGrid", "_anchor_grid suppressed an error", exc=exc)
 
     def _create_grid_cell(self, i: int, name: str, ctx: dict):
         """Build one champion cell; called from progressive batch renderer."""

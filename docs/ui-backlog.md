@@ -401,6 +401,31 @@ toasts hold up after pass 19; the two real issues are in the list windows. #23 s
 Pass 20 (2026-12-16): #74 and #75 closed; only #23 (live client) remains, so the next pass
 should run a fresh whole-app critique/audit.
 
+## Pass 21 audit (2026-12-16, whole app, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, the Auto Accept / Friend
+Auto-Join / Skip Stats editors, the auto-ban window (empty and with three bans) and the
+ARAM priority window, and the phase flow (idle → Matchmaking → ChampSelect → armed Dodge →
+post-game), with edge measurements on the cards and grids. Two real alignment issues, both
+in shared components. #23 stays parked.
+
+- [x] 76. **P2 List-window champion grid floats mid-window** — the grid frame is only as wide
+  as its columns and was packed with the default centre anchor, so a short ranked list
+  (three bans, the ten-champion ARAM list) sat in the middle of the 800px window, 30-270px
+  in from the "BAN LIST" / "ARAM LIST" header and the search row, and a list read as if
+  #1 were in the middle. Items now start at the content's left edge, in line with the
+  search field; the empty "Add Champion" tile stays centred as an empty state. Pass 21.
+  `tests/test_pass21_audit.py`.
+- [x] 77. **P3 Scroll panels sit off-centre while their scrollbar is hidden** —
+  CTkScrollableFrame insets its canvas on the left only (the bar's column gives the right
+  inset), so once `autohide_scrollbar` hid the bar, content was ~6px off-centre: the Loot
+  empty card sat 14px from the left edge and 7px from the right, Accounts' Add account and
+  the Auto tab cards were 4-6px short of symmetric. While the bar is hidden the left inset
+  is now mirrored on the right; a shown bar keeps CTk's layout. Pass 21.
+  `tests/test_pass21_audit.py`.
+
+Pass 21 (2026-12-16): #76 and #77 closed; only #23 (live client) remains.
+
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
     live highlight; loot opening/crafting results, item art, loot category icons; real
