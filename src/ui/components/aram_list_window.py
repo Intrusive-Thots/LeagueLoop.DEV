@@ -213,6 +213,7 @@ class AramListWindow(ctk.CTkToplevel):
             self.config.set("aram_auto_add_played", val)
             if hasattr(self.master, "var_auto_add_played"):
                 self.master.var_auto_add_played.set(val)
+            self._sync_auto_add_position()
 
         # The app's LolToggle (#67), with its own clickable label.
         self.chk_auto_add = LolToggle(
@@ -253,6 +254,7 @@ class AramListWindow(ctk.CTkToplevel):
         )
         self.opt_pos.set(pos_display)
         self.opt_pos.pack(side="right", padx=SPACING_MD, pady=SPACING_SM)
+        self._sync_auto_add_position()
 
         self.body_frame = ctk.CTkFrame(self.outer_frame, fg_color="transparent")
         self.body_frame.pack(fill="both", expand=True, padx=8, pady=(4, 8))
@@ -269,6 +271,24 @@ class AramListWindow(ctk.CTkToplevel):
 
         if AramListWindow._last_aram_champ_select_state:
             self._apply_live_champ_select_state()
+
+    def _sync_auto_add_position(self):
+        """#75: where auto-added champions go only matters while Auto-Add is
+        on. With it off the selector looked as live as the Done button, so it
+        now dims and stops opening; the saved choice is kept."""
+        opt = getattr(self, "opt_pos", None)
+        if opt is None:
+            return
+        on = bool(self.var_auto_add.get())
+        try:
+            opt.configure(
+                state="normal" if on else "disabled",
+                text_color=get_color("colors.text.primary"),
+                text_color_disabled=get_color("colors.text.disabled", "#6B7584"),
+                button_color="#243042" if on else "#1A2332",
+            )
+        except Exception as exc:
+            Logger.debug("AramListWindow", "_sync_auto_add_position suppressed an error", exc=exc)
 
     def _apply_live_champ_select_state(self):
         state = AramListWindow._last_aram_champ_select_state

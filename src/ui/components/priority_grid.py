@@ -329,8 +329,10 @@ class PriorityIconGrid(ctk.CTkFrame):
         CTkTooltip(self.btn_undo, "Undo Last Action")
 
         # Import
+        # #74: drawn tray glyphs; the old ⎗/⎘ text glyphs were near-identical.
         self.btn_import = ctk.CTkButton(
-            self.header, text="⎗", width=20, height=20,
+            self.header, text="", image=ctk_glyph("import", get_color("colors.text.muted"), 12),
+            width=20, height=20,
             corner_radius=10, font=get_font("body"),
             fg_color="transparent",
             text_color=get_color("colors.text.muted"),
@@ -342,7 +344,8 @@ class PriorityIconGrid(ctk.CTkFrame):
 
         # Export
         self.btn_export = ctk.CTkButton(
-            self.header, text="⎘", width=20, height=20,
+            self.header, text="", image=ctk_glyph("export", get_color("colors.text.muted"), 12),
+            width=20, height=20,
             corner_radius=10, font=get_font("body"),
             fg_color="transparent",
             text_color=get_color("colors.text.muted"),
@@ -351,6 +354,33 @@ class PriorityIconGrid(ctk.CTkFrame):
             )
         self.btn_export.pack(side="right")
         CTkTooltip(self.btn_export, f"Export {self._list_label} to Clipboard")
+        self._sync_list_tools(0)
+
+    def _sync_list_tools(self, count=None):
+        """#74: Export and Edit need a list. On an empty list they were live,
+        and Export answered with an error toast. Disable both (Edit stays live
+        while edit mode is on, so Done always works) and dim text and glyph."""
+        if count is None:
+            try:
+                count = len(self._get_priority_list())
+            except Exception:
+                count = 0
+        disabled = get_color("colors.text.disabled", "#6B7584")
+        rows = (
+            (getattr(self, "btn_export", None), count > 0, "export", get_color("colors.text.muted")),
+            (getattr(self, "btn_edit", None), count > 0 or getattr(self, "_edit_mode", False), None, None),
+        )
+        for btn, enabled, glyph, color in rows:
+            if btn is None:
+                continue
+            try:
+                btn.configure(state="normal" if enabled else "disabled",
+                              text_color_disabled=disabled,
+                              cursor="hand2" if enabled else "")
+                if glyph:
+                    btn.configure(image=ctk_glyph(glyph, color if enabled else disabled, 12))
+            except Exception as exc:
+                Logger.debug("PriorityGrid", "_sync_list_tools suppressed an error", exc=exc)
 
     # ───────────── body ─────────────
     def _build_body(self):
@@ -766,6 +796,7 @@ class PriorityIconGrid(ctk.CTkFrame):
                 self.lbl_count.configure(fg_color=get_color("colors.text.muted"))
             else:
                 self.lbl_count.configure(fg_color=get_color("colors.accent.primary"))
+            self._sync_list_tools(count)
 
         if not names:
             empty_btn = ctk.CTkButton(
@@ -1059,6 +1090,7 @@ class PriorityIconGrid(ctk.CTkFrame):
             self._shake_tick()
         else:
             self.btn_edit.configure(text="Edit", text_color=get_color("colors.accent.primary"))
+            self._sync_list_tools()
             self._sweep_edit_borders(entering=False)
             # Smooth fade-out then remove
             self._fade_widget(self.edit_bar, fade_in=False, on_complete=self.edit_bar.pack_forget)
