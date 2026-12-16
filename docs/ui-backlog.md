@@ -339,14 +339,67 @@ Priority order. #23 stays parked.
   share the secondary card style (border, muted glyph), sit 8px apart and split the row
   evenly (110px floor each instead of CTk's 140 default). Pass 18.
   `tests/test_editor_and_launcher_copy.py`.
-- [ ] 71. **P3 Loot offline state has a fake button** — the empty-state card shows a disabled
-  "Waiting for client" button that repeats "Loot shows up here once League is running.", and
-  the enabled Refresh button sits right below it. Show the waiting text as a status line (or
-  drop it) so the only button that looks clickable is one you can use.
+- [x] 71. **P3 Loot offline state has a fake button** — the empty-state card showed a disabled
+  "Waiting for client" button that repeated "Loot shows up here once League is running.", and
+  the enabled Refresh button sat right below it. Offline, the card now ends in a muted
+  "● Waiting for client" status line (the Play tab's "● state" form) and has no button, so
+  Refresh is the only thing that looks clickable. Empty and error cards keep Scan again /
+  Retry. Pass 19. `tests/test_loot_offline_state.py`.
 
 Pass 17 (2026-12-14): #67 and #68 closed; #69-#71 open.
 
 Pass 18 (2026-12-15): #69 and #70 closed; #71 open.
+
+Pass 19 (2026-12-15): #71 closed.
+
+## Pass 19 audit (2026-12-15, whole app, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, the Auto Accept / Friend
+Auto-Join / Skip Stats editors, the auto-ban and ARAM priority windows and the phase flow
+(idle → Matchmaking → ChampSelect → armed Dodge → post-game), plus a runtime scan of every
+disabled CTkButton's colours. Most of the app holds up; two real issues. #23 stays parked.
+
+- [x] 72. **P2 Friend List header actions look live when disabled** — with no friends online,
+  Invite All and Export are disabled, but CTk's default disabled text (gray60, #999) is
+  brighter than their muted enabled colour (#8A93A0), and the person glyph kept its colour,
+  so the dead Invite All read as the most clickable thing in the header. Disabled now uses
+  `colors.text.disabled` for text and glyph and drops the hand cursor; re-enabling restores
+  both. The runtime scan found no other buttons with the default disabled colour. Pass 19.
+  `tests/test_pass19_audit.py`.
+- [x] 73. **P3 Settings › Profile is buried and fails silently** — the custom-status card was
+  the only collapsed card in Settings and sat below About, and pressing Enter with League
+  closed did nothing (the service also swallowed request errors). The card now sits between
+  Performance and Diagnostics, open, with a "Custom status" title on the same left edge and
+  type as the other rows and the placeholder "Type a status, press Enter". Enter with League
+  closed shows "Start League to set status" in the footer log, an empty Enter stays quiet,
+  and a failed request logs "Status update failed.". Pass 19. `tests/test_pass19_audit.py`.
+
+Pass 19 (2026-12-15): #72 and #73 closed; only #23 (live client) remains.
+
+## Pass 20 audit (2026-12-16, whole app, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, the Auto Accept / Friend
+Auto-Join / Skip Stats editors, the auto-ban and ARAM priority windows and the phase flow
+(idle → Matchmaking → ChampSelect → armed Dodge → post-game). Tabs, phase row, editors and
+toasts hold up after pass 19; the two real issues are in the list windows. #23 stays parked.
+
+- [x] 74. **P2 List-window header tools: look-alike glyphs, live on an empty list** — Import
+  and Export were the unicode glyphs ⎗ / ⎘, near-identical at 12px and drawn by whatever
+  font the system falls back to, beside the drawn undo / plus icons. On an empty list
+  Export and Edit stayed live: Export answered with an error toast, Edit opened an edit
+  bar with nothing to edit. Both are now drawn tray glyphs (`glyphs.py` "import" /
+  "export", arrow in / out); the friend list's Export uses the same glyph. On an empty list
+  Export and Edit disable with `colors.text.disabled` and no hand cursor; Edit stays live
+  while edit mode is on so Done always works; Import stays live (it's how an empty list
+  gets filled). Pass 20. `tests/test_pass20_audit.py`.
+- [x] 75. **P3 ARAM list "Append to Bottom" is live while Auto-Add is off** — the position
+  selector only matters for auto-added champions, but with the Auto-Add toggle off it
+  looked as clickable as Done. It now dims (disabled text, flat arrow segment) and stops
+  opening until Auto-Add is on; the saved choice is kept. Pass 20.
+  `tests/test_pass20_audit.py`.
+
+Pass 20 (2026-12-16): #74 and #75 closed; only #23 (live client) remains, so the next pass
+should run a fresh whole-app critique/audit.
 
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
