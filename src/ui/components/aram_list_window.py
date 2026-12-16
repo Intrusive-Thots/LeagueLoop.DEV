@@ -99,6 +99,7 @@ class AramListWindow(ctk.CTkToplevel):
         self.after(50, self._set_initial_geometry)
         self.bind("<Configure>", self._on_resize)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.bind("<Escape>", self._on_escape)
         try:
             self.lift()
             self.focus_force()
@@ -391,6 +392,16 @@ class AramListWindow(ctk.CTkToplevel):
         except Exception as exc:
             Logger.debug("AramListWindow", "screen clamp failed", exc=exc)
         self._apply_geometry(w, h, x, y)
+
+    def _on_escape(self, _event=None):
+        """#79: borderless, so Escape is the keyboard way out. It first backs
+        out of whatever the list is doing (import, edit mode, a search), then
+        closes like Done."""
+        grid = getattr(self, "grid_widget", None)
+        if grid is not None and grid.handle_escape():
+            return "break"
+        self._on_close()
+        return "break"
 
     def _on_close(self):
         self.destroy()

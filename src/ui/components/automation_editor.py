@@ -96,6 +96,9 @@ class AutomationEditor(ctk.CTkToplevel):
         self.after(10, self._center_on_parent)
 
         self._build_ui()
+        # #79: a borderless modal with a grab had no keyboard way out; Escape
+        # is Cancel (discard), like the header close button.
+        self.bind("<Escape>", lambda _e: (self._on_cancel(), "break")[1])
 
     def _center_on_parent(self):
         """Center the popup over the main window and enforce topmost z-order."""

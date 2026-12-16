@@ -100,6 +100,7 @@ class BanListWindow(ctk.CTkToplevel):
             Logger.debug("BanListWindow", "initial map failed", exc=exc)
         self.bind("<Configure>", self._on_resize)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.bind("<Escape>", self._on_escape)
         try:
             self.lift()
             self.focus_force()
@@ -268,6 +269,16 @@ class BanListWindow(ctk.CTkToplevel):
                 self.geometry(f"{w}x{h}+{x}+{y}")
             except Exception as exc2:
                 Logger.debug("BanListWindow", "fallback geometry failed", exc=exc2)
+
+    def _on_escape(self, _event=None):
+        """#79: borderless, so Escape is the keyboard way out. It first backs
+        out of whatever the list is doing (import, edit mode, a search), then
+        closes like Done."""
+        grid = getattr(self, "grid_widget", None)
+        if grid is not None and grid.handle_escape():
+            return "break"
+        self._on_close()
+        return "break"
 
     def _on_close(self):
         self.destroy()

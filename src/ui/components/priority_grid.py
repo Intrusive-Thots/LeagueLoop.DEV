@@ -25,6 +25,10 @@ GRID_GAP = SPACING_SM
 #: Horizontal space one grid column takes (cell + border + gap); windows use
 #: it to work out how many portraits fit per row.
 CELL_PITCH = ICON_SIZE + 12
+# Edit-mode toggle labels (#78). The list windows already have a gold "Done"
+# that closes the window, so the toggle must not also say "Done".
+EDIT_OFF_LABEL = "Edit"
+EDIT_ON_LABEL = "Stop editing"
 
 # Selection colours
 SEL_BORDER = get_color("colors.accent.gold", "#C8AA6E")  # gold ring for single-select in edit mode
@@ -293,7 +297,7 @@ class PriorityIconGrid(ctk.CTkFrame):
 
         # Edit / Done
         self.btn_edit = ctk.CTkButton(
-            self.header, text="Edit", width=40, height=20,
+            self.header, text=EDIT_OFF_LABEL, width=40, height=20,
             corner_radius=get_radius("sm"), font=get_font("caption"),
             fg_color="transparent",
             text_color=get_color("colors.accent.gold", "#C8AA6E"),
@@ -1091,7 +1095,10 @@ class PriorityIconGrid(ctk.CTkFrame):
             # Auto-expand if collapsed so the edit controls are visible
             if not self._expanded:
                 self._toggle_collapse()
-            self.btn_edit.configure(text="Done", text_color=get_color("colors.state.danger", "#ff4444"))
+            # #78: was a red "Done" beside the window's gold Done (which closes
+            # the window). Leaving edit mode deletes nothing, so it reads as the
+            # gold active state of the toggle and names its own action.
+            self.btn_edit.configure(text=EDIT_ON_LABEL, text_color=get_color("colors.accent.gold", "#C8AA6E"))
             # Staged reveal: sweep gold borders across grid cells before showing edit bar
             self._sweep_edit_borders(entering=True)
             try:
@@ -1108,7 +1115,7 @@ class PriorityIconGrid(ctk.CTkFrame):
             self._shake_phase = 0
             self._shake_tick()
         else:
-            self.btn_edit.configure(text="Edit", text_color=get_color("colors.accent.primary"))
+            self.btn_edit.configure(text=EDIT_OFF_LABEL, text_color=get_color("colors.accent.primary"))
             self._sync_list_tools()
             self._sweep_edit_borders(entering=False)
             # Smooth fade-out then remove
@@ -1498,6 +1505,33 @@ class PriorityIconGrid(ctk.CTkFrame):
                 font=_font_caption,
                 text_color=_color_text_primary
             ).pack(padx=8, pady=2)
+
+    def handle_escape(self) -> bool:
+        """#79: Escape steps back one layer. Returns True if it closed
+        something inside the grid (import preview, edit mode, search
+        suggestions or typed text), False when there was nothing left to
+        close, so the owning window can close itself."""
+        try:
+            imp = getattr(self, "import_container", None)
+            if imp is not None and imp.winfo_manager():
+                self._close_import()
+                return True
+            if getattr(self, "_edit_mode", False):
+                self._toggle_edit_mode()
+                return True
+            entry = getattr(self, "add_entry", None)
+            sugg = getattr(self, "suggestions_frame", None)
+            has_sugg = bool(sugg is not None and sugg.winfo_manager())
+            has_text = bool(entry is not None and entry.get())
+            if has_sugg or has_text:
+                if entry is not None:
+                    entry.delete(0, "end")
+                if sugg is not None:
+                    sugg.pack_forget()
+                return True
+        except Exception as exc:
+            Logger.debug("PriorityGrid", "handle_escape suppressed an error", exc=exc)
+        return False
 
     def _close_import(self):
         self.import_container.pack_forget()
