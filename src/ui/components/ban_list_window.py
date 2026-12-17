@@ -9,6 +9,7 @@ import customtkinter as ctk
 
 from ui.components.factory import get_color, get_font
 from ui.components.lol_toggle import LolToggle, bind_toggle_label, surface_color  # type: ignore
+from ui.components.popup_keyboard import EscapeRouter, disarm_windows_caption
 from ui.components.priority_grid import PriorityIconGrid, CELL_PITCH
 from core.constants import SPACING_MD, SPACING_SM
 from utils.logger import Logger
@@ -63,6 +64,10 @@ class BanListWindow(ctk.CTkToplevel):
     _instance = None
 
     def __init__(self, master, config, assets, **kwargs):
+        # Before CTkToplevel.__init__. On Windows that init withdraws the
+        # window to recolor a caption and then focuses the parent again.
+        # Escape would be delivered there. See popup_keyboard.
+        disarm_windows_caption(self)
         super().__init__(master, **kwargs)
         self.config = config
         self.assets = assets
@@ -72,8 +77,6 @@ class BanListWindow(ctk.CTkToplevel):
             self.overrideredirect(True)
         except Exception as exc:
             Logger.debug("BanListWindow", "__init__ suppressed an error", exc=exc)
-        # Borderless, so the Windows caption-color pass must not withdraw us.
-        self._deactivate_windows_window_header_manipulation = True
         self.resizable(True, True)
         self.configure(fg_color=get_color("colors.accent.gold", "#C8AA6E"))
 
@@ -101,11 +104,20 @@ class BanListWindow(ctk.CTkToplevel):
         self.bind("<Configure>", self._on_resize)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.bind("<Escape>", self._on_escape)
+        # Keys go to the focus widget. Claim it, and if Windows leaves focus
+        # on the parent anyway, still treat Escape as this window's until the
+        # user clicks somewhere else.
+        self._escape_router = EscapeRouter(self, self._on_escape)
+        self._claim_keyboard()
+        self.after_idle(self._claim_keyboard)
+
+    def _claim_keyboard(self):
         try:
-            self.lift()
-            self.focus_force()
+            if self.winfo_exists():
+                self.lift()
+                self.focus_force()
         except Exception as exc:
-            Logger.debug("BanListWindow", "__init__ suppressed an error", exc=exc)
+            Logger.debug("BanListWindow", "claim keyboard failed", exc=exc)
 
     def _build_ui(self):
         self.outer_frame = ctk.CTkFrame(
@@ -284,6 +296,10 @@ class BanListWindow(ctk.CTkToplevel):
         self.destroy()
 
     def destroy(self):
+        router = getattr(self, "_escape_router", None)
+        if router is not None:
+            self._escape_router = None
+            router.close()
         BanListWindow._instance = None
         super().destroy()
 

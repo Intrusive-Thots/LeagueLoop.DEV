@@ -130,6 +130,75 @@ class ListWindowEscapeTests(_TkCase):
         self.pump()
         self.assertFalse(w.winfo_exists())
 
+    def test_escape_closes_when_parent_kept_focus(self):
+        # Windows puts focus back on the parent (caption recolor, and a
+        # borderless tool window is not activated). The key is delivered
+        # there. Escape still has to back out of the popup.
+        w = self._window()
+        self.root.focus_force()
+        self.pump()
+        focused = self.root.focus_get()
+        self.assertIsNotNone(focused)
+        self.assertEqual(focused.winfo_toplevel(), self.root)
+        self.escape(w)
+        self.pump()
+        self.assertFalse(w.winfo_exists())
+
+    def test_escape_leaves_edit_mode_when_parent_kept_focus(self):
+        w = self._window()
+        g = w.grid_widget
+        g._toggle_edit_mode()
+        self.pump()
+        self.root.focus_force()
+        self.pump()
+        self.escape(w)
+        self.pump()
+        self.assertTrue(w.winfo_exists())
+        self.assertFalse(g._edit_mode)
+        self.escape(w)
+        self.pump()
+        self.assertFalse(w.winfo_exists())
+
+    def test_escape_clears_search_when_parent_kept_focus(self):
+        w = self._window()
+        g = w.grid_widget
+        g.add_entry.insert(0, "Ahr")
+        self.root.focus_force()
+        self.pump()
+        self.escape(g.add_entry._entry)
+        self.pump()
+        self.assertTrue(w.winfo_exists())
+        self.assertEqual(g.add_entry.get(), "")
+        self.assertEqual(g._get_priority_list(), ["Jinx", "Yasuo"])
+
+    def test_escape_after_clicking_parent_does_not_close(self):
+        w = self._window()
+        self.root.focus_force()
+        self.root.event_generate("<Button-1>", x=4, y=4)
+        self.pump()
+        self.escape(self.root)
+        self.pump()
+        self.assertTrue(w.winfo_exists())
+
+    def test_caption_recolor_is_disarmed_before_toplevel_init(self):
+        import customtkinter as ctk
+        from ui.components.aram_list_window import AramListWindow
+        seen = {}
+        real = ctk.CTkToplevel.__init__
+
+        def wrapped(win, *args, **kwargs):
+            seen[type(win).__name__] = bool(getattr(
+                win, "_deactivate_windows_window_header_manipulation", False))
+            return real(win, *args, **kwargs)
+
+        with unittest.mock.patch.object(ctk.CTkToplevel, "__init__", wrapped):
+            ban = self._window()
+            aram = AramListWindow(self.root, _Config(aram_priority_list=[]), MagicMock())
+            self.addCleanup(lambda: aram.winfo_exists() and aram.destroy())
+        self.assertTrue(seen.get("BanListWindow"))
+        self.assertTrue(seen.get("AramListWindow"))
+        self.assertTrue(ban.winfo_exists())
+
 
 class EditorEscapeTests(_TkCase):
     def test_escape_cancels_without_saving(self):
