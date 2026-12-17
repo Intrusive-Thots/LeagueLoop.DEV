@@ -525,6 +525,19 @@ class LootTool(ctk.CTkFrame):
             justify="center",
         ).pack(pady=(0, 12), padx=12)
 
+        if offline:
+            # #71: nothing to click until League is up, so say so as a status
+            # line (same "● state" form as the Play tab) instead of a
+            # disabled button sitting above the real Refresh button.
+            ctk.CTkLabel(
+                empty_box,
+                text="\u25cf Waiting for client",
+                font=("Inter", 9, "bold"),
+                text_color="#8A93A0",
+            ).pack(pady=(0, 12))
+            self._row_widgets.append(empty_box)
+            return
+
         btn_scan = ctk.CTkButton(
             empty_box,
             text="Scan again",
@@ -540,9 +553,6 @@ class LootTool(ctk.CTkFrame):
         )
         if error:
             btn_scan.configure(text="Retry")
-        if offline:
-            btn_scan.configure(state="disabled", text="Waiting for client",
-                               text_color_disabled="#8A93A0")
         btn_scan.pack(pady=(0, 12))
 
         self._row_widgets.append(empty_box)

@@ -25,6 +25,10 @@ GRID_GAP = SPACING_SM
 #: Horizontal space one grid column takes (cell + border + gap); windows use
 #: it to work out how many portraits fit per row.
 CELL_PITCH = ICON_SIZE + 12
+# Edit-mode toggle labels (#78). The list windows already have a gold "Done"
+# that closes the window, so the toggle must not also say "Done".
+EDIT_OFF_LABEL = "Edit"
+EDIT_ON_LABEL = "Stop editing"
 
 # Selection colours
 SEL_BORDER = get_color("colors.accent.gold", "#C8AA6E")  # gold ring for single-select in edit mode
@@ -293,7 +297,7 @@ class PriorityIconGrid(ctk.CTkFrame):
 
         # Edit / Done
         self.btn_edit = ctk.CTkButton(
-            self.header, text="Edit", width=40, height=20,
+            self.header, text=EDIT_OFF_LABEL, width=40, height=20,
             corner_radius=get_radius("sm"), font=get_font("caption"),
             fg_color="transparent",
             text_color=get_color("colors.accent.gold", "#C8AA6E"),
@@ -329,8 +333,10 @@ class PriorityIconGrid(ctk.CTkFrame):
         CTkTooltip(self.btn_undo, "Undo Last Action")
 
         # Import
+        # #74: drawn tray glyphs; the old ⎗/⎘ text glyphs were near-identical.
         self.btn_import = ctk.CTkButton(
-            self.header, text="⎗", width=20, height=20,
+            self.header, text="", image=ctk_glyph("import", get_color("colors.text.muted"), 12),
+            width=20, height=20,
             corner_radius=10, font=get_font("body"),
             fg_color="transparent",
             text_color=get_color("colors.text.muted"),
@@ -342,7 +348,8 @@ class PriorityIconGrid(ctk.CTkFrame):
 
         # Export
         self.btn_export = ctk.CTkButton(
-            self.header, text="⎘", width=20, height=20,
+            self.header, text="", image=ctk_glyph("export", get_color("colors.text.muted"), 12),
+            width=20, height=20,
             corner_radius=10, font=get_font("body"),
             fg_color="transparent",
             text_color=get_color("colors.text.muted"),
@@ -351,6 +358,33 @@ class PriorityIconGrid(ctk.CTkFrame):
             )
         self.btn_export.pack(side="right")
         CTkTooltip(self.btn_export, f"Export {self._list_label} to Clipboard")
+        self._sync_list_tools(0)
+
+    def _sync_list_tools(self, count=None):
+        """#74: Export and Edit need a list. On an empty list they were live,
+        and Export answered with an error toast. Disable both (Edit stays live
+        while edit mode is on, so Done always works) and dim text and glyph."""
+        if count is None:
+            try:
+                count = len(self._get_priority_list())
+            except Exception:
+                count = 0
+        disabled = get_color("colors.text.disabled", "#6B7584")
+        rows = (
+            (getattr(self, "btn_export", None), count > 0, "export", get_color("colors.text.muted")),
+            (getattr(self, "btn_edit", None), count > 0 or getattr(self, "_edit_mode", False), None, None),
+        )
+        for btn, enabled, glyph, color in rows:
+            if btn is None:
+                continue
+            try:
+                btn.configure(state="normal" if enabled else "disabled",
+                              text_color_disabled=disabled,
+                              cursor="hand2" if enabled else "")
+                if glyph:
+                    btn.configure(image=ctk_glyph(glyph, color if enabled else disabled, 12))
+            except Exception as exc:
+                Logger.debug("PriorityGrid", "_sync_list_tools suppressed an error", exc=exc)
 
     # ───────────── body ─────────────
     def _build_body(self):
@@ -757,6 +791,7 @@ class PriorityIconGrid(ctk.CTkFrame):
         self._icon_widgets.clear()
 
         names = self._get_priority_list()
+        self._anchor_grid(bool(names))
 
         # Item #141: Update count badge
         if hasattr(self, "lbl_count"):
@@ -766,6 +801,7 @@ class PriorityIconGrid(ctk.CTkFrame):
                 self.lbl_count.configure(fg_color=get_color("colors.text.muted"))
             else:
                 self.lbl_count.configure(fg_color=get_color("colors.accent.primary"))
+            self._sync_list_tools(count)
 
         if not names:
             empty_btn = ctk.CTkButton(
@@ -824,6 +860,24 @@ class PriorityIconGrid(ctk.CTkFrame):
                         Logger.debug("PriorityGrid", "_batch suppressed an error", exc=exc)
 
         _batch(0)
+
+    def _anchor_grid(self, has_items: bool):
+        """#76: a ranked list reads from the left edge, not from mid-window.
+
+        The grid frame is only as wide as its columns, so pack's default
+        centre anchor floated a short list (three bans, a ten-champion ARAM
+        list) in the middle of the wide list window, away from the header
+        and the search row. Items start at the content's left edge; the
+        empty "Add Champion" tile stays centred as an empty state.
+        """
+        gp = getattr(self, "grid_parent", None)
+        if gp is None:
+            return
+        try:
+            if gp.winfo_manager() == "pack":
+                gp.pack_configure(anchor="w" if has_items else "center")
+        except Exception as exc:
+            Logger.debug("PriorityGrid", "_anchor_grid suppressed an error", exc=exc)
 
     def _create_grid_cell(self, i: int, name: str, ctx: dict):
         """Build one champion cell; called from progressive batch renderer."""
@@ -1041,7 +1095,10 @@ class PriorityIconGrid(ctk.CTkFrame):
             # Auto-expand if collapsed so the edit controls are visible
             if not self._expanded:
                 self._toggle_collapse()
-            self.btn_edit.configure(text="Done", text_color=get_color("colors.state.danger", "#ff4444"))
+            # #78: was a red "Done" beside the window's gold Done (which closes
+            # the window). Leaving edit mode deletes nothing, so it reads as the
+            # gold active state of the toggle and names its own action.
+            self.btn_edit.configure(text=EDIT_ON_LABEL, text_color=get_color("colors.accent.gold", "#C8AA6E"))
             # Staged reveal: sweep gold borders across grid cells before showing edit bar
             self._sweep_edit_borders(entering=True)
             try:
@@ -1058,7 +1115,8 @@ class PriorityIconGrid(ctk.CTkFrame):
             self._shake_phase = 0
             self._shake_tick()
         else:
-            self.btn_edit.configure(text="Edit", text_color=get_color("colors.accent.primary"))
+            self.btn_edit.configure(text=EDIT_OFF_LABEL, text_color=get_color("colors.accent.primary"))
+            self._sync_list_tools()
             self._sweep_edit_borders(entering=False)
             # Smooth fade-out then remove
             self._fade_widget(self.edit_bar, fade_in=False, on_complete=self.edit_bar.pack_forget)
@@ -1447,6 +1505,33 @@ class PriorityIconGrid(ctk.CTkFrame):
                 font=_font_caption,
                 text_color=_color_text_primary
             ).pack(padx=8, pady=2)
+
+    def handle_escape(self) -> bool:
+        """#79: Escape steps back one layer. Returns True if it closed
+        something inside the grid (import preview, edit mode, search
+        suggestions or typed text), False when there was nothing left to
+        close, so the owning window can close itself."""
+        try:
+            imp = getattr(self, "import_container", None)
+            if imp is not None and imp.winfo_manager():
+                self._close_import()
+                return True
+            if getattr(self, "_edit_mode", False):
+                self._toggle_edit_mode()
+                return True
+            entry = getattr(self, "add_entry", None)
+            sugg = getattr(self, "suggestions_frame", None)
+            has_sugg = bool(sugg is not None and sugg.winfo_manager())
+            has_text = bool(entry is not None and entry.get())
+            if has_sugg or has_text:
+                if entry is not None:
+                    entry.delete(0, "end")
+                if sugg is not None:
+                    sugg.pack_forget()
+                return True
+        except Exception as exc:
+            Logger.debug("PriorityGrid", "handle_escape suppressed an error", exc=exc)
+        return False
 
     def _close_import(self):
         self.import_container.pack_forget()

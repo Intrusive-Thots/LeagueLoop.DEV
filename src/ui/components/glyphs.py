@@ -117,6 +117,14 @@ def _draw(name: str, d: ImageDraw.ImageDraw, s: int, col, w: int) -> None:
                    (s * .84, s * .84), (s * .18, s * .84)], outline=col, width=w)
         d.rectangle([s * .32, s * .16, s * .62, s * .36], outline=col, width=w)
         d.rectangle([s * .32, s * .56, s * .70, s * .84], outline=col, width=w)
+    elif name in ("import", "export"):  # tray + arrow in (paste) / out (copy)
+        d.line([s * .16, s * .58, s * .16, s * .84, s * .84, s * .84, s * .84, s * .58],
+               fill=col, width=w, joint="curve")
+        d.line([s * .50, s * .14, s * .50, s * .62], fill=col, width=w)
+        if name == "import":
+            d.polygon([(s * .30, s * .46), (s * .70, s * .46), (s * .50, s * .70)], fill=col)
+        else:
+            d.polygon([(s * .30, s * .32), (s * .70, s * .32), (s * .50, s * .08)], fill=col)
     else:
         raise KeyError(name)
 
@@ -142,7 +150,7 @@ def ctk_glyph(name: str, color: str = "#F0E6D2", size: int = 16):
 GLYPHS = ("play", "chest", "person", "bolt", "gear", "lock", "unlock",
           "minimize", "close", "refresh", "link", "plus", "launch", "warning",
           "chev_right", "chev_down", "chev_up", "pencil", "check", "swords", "trash",
-          "eye", "undo", "save")
+          "eye", "undo", "save", "import", "export")
 
 
 def set_icon(btn, name: str, color: str, size: int = 14) -> None:

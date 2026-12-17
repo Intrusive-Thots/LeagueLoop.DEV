@@ -912,6 +912,32 @@ class SidebarWidget(ctk.CTkFrame):
         )
         self.row_kill_proc.pack(fill="x", pady=(0, 0))
 
+        # PROFILE — a League feature, so it sits with the other features above
+        # Diagnostics/About instead of collapsed below About (#73).
+        self.profile_frame = make_card(
+            self.advanced_scroll,
+            title="PROFILE",
+            padx=0,
+            pady=(0, SECTION_GAP),
+        )
+
+        # Same title type and left edge as every other Settings row.
+        lbl_status = ctk.CTkLabel(self.profile_frame, text="Custom status", font=get_font("body"), text_color=get_color("colors.text.primary"), anchor="w")
+        lbl_status.pack(fill="x", pady=(0, 4))
+
+        self.entry_status = ctk.CTkEntry(
+            self.profile_frame,
+            placeholder_text="Type a status, press Enter",
+            font=get_font("body"),
+            fg_color=get_color("colors.background.card"),
+            text_color=get_color("colors.text.primary"),
+            border_color=get_color("colors.border.subtle"),
+            height=30,
+        )
+        self.entry_status.pack(fill="x", pady=(0, 0))
+        self.entry_status.bind("<Return>", self._on_status_submit)
+        CTkTooltip(self.entry_status, "Press Enter to update your League Client status")
+
         # DIAGNOSTICS — debug logging is not a performance tool, so it gets its
         # own card instead of sitting under Fix Ping / Kill Processes.
         card_diag = make_card(self.advanced_scroll, title="DIAGNOSTICS", padx=0, pady=(0, SECTION_GAP))
@@ -988,33 +1014,6 @@ class SidebarWidget(ctk.CTkFrame):
             command=_open_about,
         )
         self.row_about.pack(fill="x", pady=(0, 0))
-
-        # ── Profile Section (Moved into Advanced Scroll) ──
-        self.profile_frame = make_card(
-            self.advanced_scroll,
-            title="PROFILE",
-            fg_color=get_color("colors.background.panel"),
-            padx=0,
-            pady=(0, SECTION_GAP),
-            collapsible=True,
-            start_collapsed=True
-        )
-
-        lbl_status = ctk.CTkLabel(self.profile_frame, text="Custom Status", font=get_font("caption"), text_color=get_color("colors.text.muted"), anchor="w")
-        lbl_status.pack(fill="x", padx=CARD_PAD, pady=(0, 2))
-
-        self.entry_status = ctk.CTkEntry(
-            self.profile_frame,
-            placeholder_text="Set your status...",
-            font=get_font("body"),
-            fg_color=get_color("colors.background.card"),
-            text_color=get_color("colors.text.primary"),
-            border_color=get_color("colors.border.subtle"),
-            height=30,
-        )
-        self.entry_status.pack(fill="x", padx=CARD_PAD, pady=(0, CARD_PAD))
-        self.entry_status.bind("<Return>", self._on_status_submit)
-        CTkTooltip(self.entry_status, "Press Enter to update your League Client status")
 
         # Enable mousewheel scrolling on advanced settings frame
         apply_smooth_scroll(self.advanced_scroll)
@@ -2232,9 +2231,15 @@ class SidebarWidget(ctk.CTkFrame):
 
     def _on_status_submit(self, event=None):
         text = self.entry_status.get().strip()
+        if not text:
+            return
         engine = getattr(self.master, "automation", None)
-        if engine and text:
-            threading.Thread(target=lambda: engine.set_custom_status(text), daemon=True).start()
+        lcu = getattr(self, "lcu", None)
+        if not engine or not (lcu is not None and getattr(lcu, "is_connected", False) is True):
+            # #73: Enter used to do nothing at all with League closed.
+            self.update_action_log("Start League to set status")
+            return
+        threading.Thread(target=lambda: engine.set_custom_status(text), daemon=True).start()
 
     def update_action_log(self, text):
         """Updates the action log."""

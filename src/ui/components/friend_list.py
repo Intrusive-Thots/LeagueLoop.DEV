@@ -235,13 +235,14 @@ class FriendPriorityList(ctk.CTkFrame):
 
         # Export button
         self.btn_export = ctk.CTkButton(
-            self.header, text="⎘", width=20, height=20,
+            self.header, text="", width=20, height=20,
             corner_radius=4, font=get_font("body"),
             fg_color="transparent",
             text_color=get_color("colors.text.muted"),
             hover_color=get_color("colors.state.hover"),
             command=self._export_list, cursor="hand2",
         )
+        set_icon(self.btn_export, "export", "#A0A7B4", 12)  # #74: drawn glyph, not ⎘
         self.btn_export.pack(side="right", padx=(0, 2))
         CTkTooltip(self.btn_export, "Export List to Clipboard")
 
@@ -315,7 +316,19 @@ class FriendPriorityList(ctk.CTkFrame):
             if btn is None:
                 continue
             try:
-                btn.configure(state=state)
+                # #72: CTk's default disabled text (gray60) is brighter than
+                # the muted enabled colour, so a dead Invite All read as live.
+                # Disabled uses the theme's disabled grey, glyph included.
+                btn.configure(
+                    state=state,
+                    text_color_disabled=get_color("colors.text.disabled", "#6B7584"),
+                    cursor="hand2" if enabled else "",
+                )
+                icon = getattr(btn, "_ll_icon", None)
+                if icon:
+                    from ui.components.glyphs import ctk_glyph
+                    color = icon[1] if enabled else get_color("colors.text.disabled", "#6B7584")
+                    btn.configure(image=ctk_glyph(icon[0], color, icon[2]))
             except Exception as exc:
                 Logger.debug("FriendList", "_sync_header_actions suppressed an error", exc=exc)
 

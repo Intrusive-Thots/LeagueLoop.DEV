@@ -8,6 +8,7 @@ from ui.components.glyphs import ctk_glyph
 import customtkinter as ctk
 from ui.components.factory import get_color, get_font
 from ui.components.lol_toggle import LolToggle, bind_toggle_label, surface_color  # type: ignore
+from ui.components.popup_keyboard import EscapeRouter, disarm_windows_caption
 from ui.components.priority_grid import PriorityIconGrid, CELL_PITCH
 from core.constants import SPACING_MD, SPACING_SM
 from utils.logger import Logger
@@ -71,6 +72,10 @@ class AramListWindow(ctk.CTkToplevel):
     _last_aram_champ_select_state = None  # {"bench": [...], "me": ..., "team": [...]}
 
     def __init__(self, master, config, assets, **kwargs):
+        # Before CTkToplevel.__init__. On Windows that init withdraws the
+        # window to recolor a caption and then focuses the parent again.
+        # Escape would be delivered there. See popup_keyboard.
+        disarm_windows_caption(self)
         super().__init__(master, **kwargs)
         self.config = config
         self.assets = assets
@@ -81,8 +86,6 @@ class AramListWindow(ctk.CTkToplevel):
             self.overrideredirect(True)
         except Exception as exc:
             Logger.debug("AramListWindow", "__init__ suppressed an error", exc=exc)
-        # Borderless, so the Windows caption-color pass must not withdraw us.
-        self._deactivate_windows_window_header_manipulation = True
         self.resizable(True, True)
         self.configure(fg_color=get_color("colors.accent.gold", "#C8AA6E"))
 
@@ -99,11 +102,21 @@ class AramListWindow(ctk.CTkToplevel):
         self.after(50, self._set_initial_geometry)
         self.bind("<Configure>", self._on_resize)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.bind("<Escape>", self._on_escape)
+        # Keys go to the focus widget. Claim it, and if Windows leaves focus
+        # on the parent anyway, still treat Escape as this window's until the
+        # user clicks somewhere else.
+        self._escape_router = EscapeRouter(self, self._on_escape)
+        self._claim_keyboard()
+        self.after_idle(self._claim_keyboard)
+
+    def _claim_keyboard(self):
         try:
-            self.lift()
-            self.focus_force()
+            if self.winfo_exists():
+                self.lift()
+                self.focus_force()
         except Exception as exc:
-            Logger.debug("AramListWindow", "__init__ suppressed an error", exc=exc)
+            Logger.debug("AramListWindow", "claim keyboard failed", exc=exc)
 
     def _build_ui(self):
         self.outer_frame = ctk.CTkFrame(
@@ -213,6 +226,7 @@ class AramListWindow(ctk.CTkToplevel):
             self.config.set("aram_auto_add_played", val)
             if hasattr(self.master, "var_auto_add_played"):
                 self.master.var_auto_add_played.set(val)
+            self._sync_auto_add_position()
 
         # The app's LolToggle (#67), with its own clickable label.
         self.chk_auto_add = LolToggle(
@@ -253,6 +267,7 @@ class AramListWindow(ctk.CTkToplevel):
         )
         self.opt_pos.set(pos_display)
         self.opt_pos.pack(side="right", padx=SPACING_MD, pady=SPACING_SM)
+        self._sync_auto_add_position()
 
         self.body_frame = ctk.CTkFrame(self.outer_frame, fg_color="transparent")
         self.body_frame.pack(fill="both", expand=True, padx=8, pady=(4, 8))
@@ -269,6 +284,24 @@ class AramListWindow(ctk.CTkToplevel):
 
         if AramListWindow._last_aram_champ_select_state:
             self._apply_live_champ_select_state()
+
+    def _sync_auto_add_position(self):
+        """#75: where auto-added champions go only matters while Auto-Add is
+        on. With it off the selector looked as live as the Done button, so it
+        now dims and stops opening; the saved choice is kept."""
+        opt = getattr(self, "opt_pos", None)
+        if opt is None:
+            return
+        on = bool(self.var_auto_add.get())
+        try:
+            opt.configure(
+                state="normal" if on else "disabled",
+                text_color=get_color("colors.text.primary"),
+                text_color_disabled=get_color("colors.text.disabled", "#6B7584"),
+                button_color="#243042" if on else "#1A2332",
+            )
+        except Exception as exc:
+            Logger.debug("AramListWindow", "_sync_auto_add_position suppressed an error", exc=exc)
 
     def _apply_live_champ_select_state(self):
         state = AramListWindow._last_aram_champ_select_state
@@ -372,10 +405,24 @@ class AramListWindow(ctk.CTkToplevel):
             Logger.debug("AramListWindow", "screen clamp failed", exc=exc)
         self._apply_geometry(w, h, x, y)
 
+    def _on_escape(self, _event=None):
+        """#79: borderless, so Escape is the keyboard way out. It first backs
+        out of whatever the list is doing (import, edit mode, a search), then
+        closes like Done."""
+        grid = getattr(self, "grid_widget", None)
+        if grid is not None and grid.handle_escape():
+            return "break"
+        self._on_close()
+        return "break"
+
     def _on_close(self):
         self.destroy()
 
     def destroy(self):
+        router = getattr(self, "_escape_router", None)
+        if router is not None:
+            self._escape_router = None
+            router.close()
         AramListWindow._instance = None
         super().destroy()
 
