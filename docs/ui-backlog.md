@@ -446,13 +446,21 @@ Priority order. #23 stays parked.
   Escape now cancels an editor without saving; in a list window it backs out one layer
   (import preview, then edit mode, then a typed search and its suggestions) and then
   closes like Done. Pass 22. `tests/test_pass22_audit.py`.
-- [ ] 80. **P3 Editor cards sit 5px inside the Save/Cancel edge** — the editor body is a
+- [x] 80. **P3 Editor cards sit 5px inside the Save/Cancel edge** — the editor body is a
   CTkScrollableFrame packed at 12px, and its canvas adds its own ~5px inset, so the
   cards run 17px from the frame while the header title and the Save/Cancel pair sit at
   12px: Cancel's right edge overhangs the cards by 6px in every editor (measured at
-  801 vs 807 in Auto Accept, Skip Stats, Auto Honor).
+  801 vs 807 in Auto Accept, Skip Stats, Auto Honor). The transparent body now has
+  `corner_radius=0`, which removes CTk's corner_radius + border_width canvas inset: the
+  cards run 452-807 in the rendered Auto Accept editor, flush with Save/Cancel
+  (708-807), and the header-to-card gap is 12px like the card-to-footer gap. Checked
+  in Auto Accept, Friend Auto-Join, Skip Stats, Auto Honor and Auto Runes. Pass 23.
+  `tests/test_pass23_audit.py`.
 
 Pass 22 (2026-12-16): #78 and #79 closed; #80 open.
+
+Pass 23 (2026-12-17): #80 closed; only #23 (live client) remains, so the next pass
+should run a fresh whole-app critique/audit rather than invent work.
 
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
