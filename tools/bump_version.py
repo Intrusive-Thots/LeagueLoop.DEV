@@ -119,7 +119,19 @@ def check_version_alignment(
     """Validates version.py, installer.iss, and installer.nsi share one version."""
     v_path = version_file or VERSION_FILE
     iss_path = installer_file or INSTALLER_ISS
-    nsi_path = INSTALLER_NSI if nsi_file is None else nsi_file
+    # No arguments means the real tree: installer.nsi is required. An explicit
+    # installer path (the build validator's temp projects) checks the nsi
+    # beside that file when one is there, and does not fall back to this repo.
+    if nsi_file is not None:
+        nsi_path = nsi_file
+        require_nsi = True
+    elif version_file is None and installer_file is None:
+        nsi_path = INSTALLER_NSI
+        require_nsi = True
+    else:
+        sibling = os.path.join(os.path.dirname(iss_path), "installer.nsi")
+        nsi_path = sibling if os.path.exists(sibling) else None
+        require_nsi = nsi_path is not None
 
     existing = read_version(v_path)
     if not existing:
@@ -137,13 +149,14 @@ def check_version_alignment(
         if info_ver != expected_info:
             return False, f"installer.iss VersionInfoVersion ('{info_ver}') does not match expected ('{expected_info}')"
 
-    if not os.path.exists(nsi_path):
-        return False, f"installer.nsi missing at {nsi_path}"
-    nsi_ver = read_nsi_version(nsi_path)
-    if nsi_ver != existing:
-        return False, (
-            f"installer.nsi APP_VERSION ('{nsi_ver}') does not match version.py ('{existing}')"
-        )
+    if require_nsi:
+        if not nsi_path or not os.path.exists(nsi_path):
+            return False, f"installer.nsi missing at {nsi_path}"
+        nsi_ver = read_nsi_version(nsi_path)
+        if nsi_ver != existing:
+            return False, (
+                f"installer.nsi APP_VERSION ('{nsi_ver}') does not match version.py ('{existing}')"
+            )
 
     return True, f"Version {existing} aligned across version.py, installer.iss, and installer.nsi"
 

@@ -34,6 +34,11 @@ class TestBuildValidatorComprehensive(unittest.TestCase):
             '#define VersionInfoVersion "2.10.289.1636"\n',
             encoding="utf-8"
         )
+        self.nsi_file = self.root / "installer.nsi"
+        self.nsi_file.write_text(
+            '!define APP_VERSION "2-10-289-1636"\n',
+            encoding="utf-8",
+        )
 
         self.spec_file = self.root / "LeagueLoop.spec"
         self.spec_file.write_text("# spec dummy\n", encoding="utf-8")
