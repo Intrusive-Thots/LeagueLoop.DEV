@@ -439,9 +439,8 @@ class LootTool(ctk.CTkFrame):
         self._busy = busy
         state = "disabled" if busy else "normal"
         try:
-            self.btn_open.configure(state=state)
-            self.btn_claim.configure(state=state)
-            self.btn_refresh.configure(state=state)
+            for btn in (self.btn_open, self.btn_claim, self.btn_refresh):
+                self._set_action_enabled(btn, not busy)
             if busy:
                 if hasattr(self, "btn_stop") and not self.btn_stop.winfo_ismapped():
                     self.btn_stop.pack(side="right", padx=(8, 0))
@@ -557,6 +556,30 @@ class LootTool(ctk.CTkFrame):
 
         self._row_widgets.append(empty_box)
 
+    def _set_action_enabled(self, btn, enabled: bool) -> None:
+        """Enable or disable a loot action the way the rest of the app does (#81).
+
+        Disabled: ``colors.text.disabled`` text and no hand cursor (as the
+        friend list header, #72). Open All also drops its gold fill for the
+        same outlined ghost as Claim, so a dead Open All is not the heaviest
+        block in the card and never shows grey text on gold while busy.
+        """
+        if enabled:
+            btn.configure(state="normal", cursor="hand2")
+            if btn is self.btn_open:
+                btn.configure(fg_color=get_color("colors.accent.gold", "#C8AA6E"), border_width=0)
+            return
+        btn.configure(
+            state="disabled", cursor="",
+            text_color_disabled=get_color("colors.text.disabled", "#6B7584"),
+        )
+        if btn is self.btn_open:
+            btn.configure(
+                fg_color=self.btn_claim.cget("fg_color"),
+                border_width=1,
+                border_color=self.btn_claim.cget("border_color"),
+            )
+
     def _show_offline(self) -> None:
         """Honest offline state: no fake zeros, and actions that need the
         client are disabled instead of failing on click."""
@@ -570,8 +593,8 @@ class LootTool(ctk.CTkFrame):
             "Loot shows up here once League is running.",
             title="No client connected", offline=True,
         )
-        self.btn_open.configure(state="disabled", fg_color="#1A2430", text_color_disabled="#8A93A0")
-        self.btn_claim.configure(state="disabled", text_color_disabled="#8A93A0")
+        self._set_action_enabled(self.btn_open, False)
+        self._set_action_enabled(self.btn_claim, False)
         self.status_lbl.configure(text="")
 
     def _show_error(self, err: str) -> None:
@@ -590,8 +613,8 @@ class LootTool(ctk.CTkFrame):
     def _render_rows(self, rows: List[Dict[str, Any]], keys: int = 0, frags: int = 0) -> None:
         self._clear_list()
         if not self._busy:
-            self.btn_open.configure(state="normal", fg_color=get_color("colors.accent.gold", "#C8AA6E"))
-            self.btn_claim.configure(state="normal")
+            self._set_action_enabled(self.btn_open, True)
+            self._set_action_enabled(self.btn_claim, True)
         self._rows = rows
 
         ready = sum(r["will_open"] for r in rows if r.get("can_open"))

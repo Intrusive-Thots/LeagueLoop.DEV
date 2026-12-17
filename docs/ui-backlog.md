@@ -462,6 +462,34 @@ Pass 22 (2026-12-16): #78 and #79 closed; #80 open.
 Pass 23 (2026-12-17): #80 closed; only #23 (live client) remains, so the next pass
 should run a fresh whole-app critique/audit rather than invent work.
 
+## Pass 24 audit (2026-12-17, whole app, offline fixtures)
+Re-rendered all five tabs, Settings scrolled to the bottom, the "Match found" toast, the
+friend-list and queue-mode menus, About, the mini player, the Auto Accept / Friend
+Auto-Join / Skip Stats / Auto Honor editors, the auto-ban (empty) and ARAM priority
+windows and the phase flow (idle → Matchmaking → ChampSelect → armed Dodge → post-game),
+plus a runtime scan of every mapped disabled CTkButton (state, colours, cursor). Tabs,
+phase row, editors, list windows and toasts hold up after pass 23; two real issues.
+Priority order. #23 stays parked.
+
+- [x] 81. **P2 Loot tab's disabled actions break the disabled convention** — with League
+  closed, Claim and Open All were disabled but kept the hand cursor and used the enabled
+  muted colour (#8A93A0) instead of `colors.text.disabled`, the only disabled buttons in
+  the app that did (the scan found the friend-list header already right, #72). A dead
+  Open All also kept a filled grey block, the heaviest control in the card under the live
+  Refresh, and while busy it went disabled on its gold fill (grey text on gold). One
+  `_set_action_enabled` now drives offline, busy and ready: disabled = disabled-token
+  text, no hand cursor, and Open All becomes the same outlined ghost as Claim; enabled
+  restores the gold fill and the hand cursor. Refresh stays live offline (it is the
+  re-check). Pass 24. `tests/test_pass24_audit.py`.
+- [x] 82. **P3 About page: title off the body edge, text hand-wrapped short** — "INFO &
+  ABOUT" sat at 16px while the body started at 20px, and every paragraph used hard line
+  breaks: the waiver stopped ~100px short of its card's right edge (lines ended at 741 in
+  a card ending at 840). Title and body now share one 20px edge, text wraps to the width
+  it has (420px body, 396px inside the card), and the gap under the title shrinks from
+  ~40px to ~24px. Copy unchanged. Pass 24. `tests/test_pass24_audit.py`.
+
+Pass 24 (2026-12-17): #81 and #82 closed; only #23 (live client) remains.
+
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
     live highlight; loot opening/crafting results, item art, loot category icons; real
