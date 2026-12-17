@@ -1,11 +1,14 @@
 """
-Stamp `core/version.py` and `installer.iss` with the current time.
+Stamp `core/version.py`, `installer.iss`, and `installer.nsi` with the current time.
 
 The version is meant to move with every source change, which means it will be
 forgotten unless it is one command. Run this before committing:
 
     python tools/bump_version.py
     python tools/bump_version.py --check    # non-zero if out of sync or stale
+
+`installer.nsi` is what the release workflow compiles with makensis. Leaving
+APP_VERSION behind is how shipped installers kept showing 1-08-135-0153.
 """
 from __future__ import annotations
 
@@ -19,10 +22,12 @@ MAJOR = 2
 ROOT = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
 VERSION_FILE = os.path.join(ROOT, "src", "core", "version.py")
 INSTALLER_ISS = os.path.join(ROOT, "installer.iss")
+INSTALLER_NSI = os.path.join(ROOT, "installer.nsi")
 
 PATTERN = re.compile(r'^__version__ = "(?P<value>[^"]*)"', re.M)
 ISS_APP_VERSION_PATTERN = re.compile(r'^#define AppVersion "(?P<value>[^"]*)"', re.M)
 ISS_VERSION_INFO_PATTERN = re.compile(r'^#define VersionInfoVersion "(?P<value>[^"]*)"', re.M)
+NSI_APP_VERSION_PATTERN = re.compile(r'^!define APP_VERSION "(?P<value>[^"]*)"', re.M)
 
 
 def current_version() -> str:
@@ -81,13 +86,40 @@ def write_installer_versions(value: str, file_path: Optional[str] = None) -> Non
         handle.write(content)
 
 
+def read_nsi_version(file_path: Optional[str] = None) -> str:
+    """APP_VERSION from the NSIS script. Empty when the file or define is missing."""
+    path = file_path or INSTALLER_NSI
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8") as handle:
+        content = handle.read()
+    match = NSI_APP_VERSION_PATTERN.search(content)
+    return match.group("value") if match else ""
+
+
+def write_nsi_version(value: str, file_path: Optional[str] = None) -> None:
+    """Write APP_VERSION in installer.nsi. Same hyphen form as version.py."""
+    path = file_path or INSTALLER_NSI
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as handle:
+        content = handle.read()
+    content = NSI_APP_VERSION_PATTERN.sub(
+        '!define APP_VERSION "{}"'.format(value), content, count=1
+    )
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(content)
+
+
 def check_version_alignment(
     version_file: Optional[str] = None,
-    installer_file: Optional[str] = None
+    installer_file: Optional[str] = None,
+    nsi_file: Optional[str] = None,
 ) -> Tuple[bool, str]:
-    """Validates that version.py and installer.iss are completely aligned with valid major version."""
+    """Validates version.py, installer.iss, and installer.nsi share one version."""
     v_path = version_file or VERSION_FILE
     iss_path = installer_file or INSTALLER_ISS
+    nsi_path = INSTALLER_NSI if nsi_file is None else nsi_file
 
     existing = read_version(v_path)
     if not existing:
@@ -105,7 +137,15 @@ def check_version_alignment(
         if info_ver != expected_info:
             return False, f"installer.iss VersionInfoVersion ('{info_ver}') does not match expected ('{expected_info}')"
 
-    return True, f"Version {existing} aligned across version.py and installer.iss"
+    if not os.path.exists(nsi_path):
+        return False, f"installer.nsi missing at {nsi_path}"
+    nsi_ver = read_nsi_version(nsi_path)
+    if nsi_ver != existing:
+        return False, (
+            f"installer.nsi APP_VERSION ('{nsi_ver}') does not match version.py ('{existing}')"
+        )
+
+    return True, f"Version {existing} aligned across version.py, installer.iss, and installer.nsi"
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -117,6 +157,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument(
         "--no-iss", action="store_true",
         help="Skip updating installer.iss when writing new version.",
+    )
+    parser.add_argument(
+        "--no-nsi", action="store_true",
+        help="Skip updating installer.nsi when writing new version.",
     )
     args = parser.parse_args(argv)
 
@@ -133,7 +177,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     write_version(value)
     if not args.no_iss:
         write_installer_versions(value)
-    print("{} -> {} (aligned with installer.iss)".format(existing or "(none)", value))
+    if not args.no_nsi:
+        write_nsi_version(value)
+    print("{} -> {} (aligned with installer.iss and installer.nsi)".format(
+        existing or "(none)", value
+    ))
     return 0
 
 

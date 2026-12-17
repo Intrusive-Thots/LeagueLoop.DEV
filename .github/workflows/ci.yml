@@ -10,6 +10,21 @@ permissions:
   contents: read
 
 jobs:
+  version-alignment:
+    name: Version alignment
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check installer version alignment
+        run: python tools/bump_version.py --check
+
   smoke-test:
     name: Import Smoke Test (Python ${{ matrix.python-version }})
     runs-on: windows-latest
@@ -52,6 +67,9 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
+
+      - name: Check installer version alignment
+        run: python tools/bump_version.py --check
 
       - name: Install Dependencies
         run: |
