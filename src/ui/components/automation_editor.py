@@ -225,8 +225,13 @@ class AutomationEditor(ctk.CTkToplevel):
         ).pack(side="right")
 
         # ── Body ──
+        # corner_radius=0: CTkScrollableFrame insets its canvas by
+        # corner_radius + border_width on the left and top. On a transparent
+        # body that inset is invisible but pushed the cards ~5px inside the
+        # 12px edge the header title and Save/Cancel share, so Cancel
+        # overhung the cards (#80). With no radius the cards sit on that edge.
         self.body = ctk.CTkScrollableFrame(
-            self.outer_frame, fg_color="transparent",
+            self.outer_frame, fg_color="transparent", corner_radius=0,
             scrollbar_button_color=get_color("colors.text.disabled"),
             scrollbar_button_hover_color=get_color("colors.text.muted"),
         )
