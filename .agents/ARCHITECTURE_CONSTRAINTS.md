@@ -100,3 +100,10 @@ Violating these rules WILL cause bugs that have already been fixed to recur.
 - Without this, each widget insertion triggers a full layout recalculation, freezing the UI
 - **Files affected**: `champions_page.py`, `friends_page.py`
 - **Regression test**: `test_regression_guards.py::TestBatchRendering`
+
+### REL-001: Installer workflow must be able to publish a GitHub Release
+- **NEVER** omit `permissions: contents: write`, a release `tag_name`, or a Node 24-compatible `softprops/action-gh-release` pin
+- **ALWAYS** set `tag_name` (and `target_commitish` for `workflow_dispatch` on `main`) so a manual `create_release: 'true'` run can create `v<version>` and upload `LeagueLoop_Installer.exe`
+- `softprops/action-gh-release` defaults `tag_name` to `github.ref_name`. On `refs/heads/main` that is not a tag, so the release step fails. A read-only `GITHUB_TOKEN` also cannot create the tag or upload the asset.
+- **Files affected**: `.github/workflows/build-installer.yml`
+- **Regression test**: `test_regression_guards.py::test_build_installer_workflow_can_publish_release`
