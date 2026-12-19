@@ -126,6 +126,30 @@ def test_docking_loop_invariants():
     assert "rcWork" in text
 
 
+def test_build_installer_workflow_can_publish_release():
+    """REL-001: workflow_dispatch on main must be able to create a tagged GitHub Release."""
+    workflow = REPO_ROOT / ".github" / "workflows" / "build-installer.yml"
+    text = workflow.read_text(encoding="utf-8")
+    assert "contents: write" in text, "Release workflow must declare contents: write"
+    assert "softprops/action-gh-release@v3" in text, "Release action must use the Node 24-compatible v3 line"
+    assert "tag_name:" in text, "Release step must set tag_name for non-tag refs such as main"
+    assert "target_commitish:" in text, "Release step must set target_commitish when creating a tag from main"
+    assert "workflow_dispatch" in text
+    assert "create_release" in text
+
+    nsi = (REPO_ROOT / "installer.nsi").read_text(encoding="utf-8")
+    assert nsi.count("!insertmacro MUI_PAGE_FINISH") == 1, (
+        "installer.nsi must insert MUI_PAGE_FINISH once, before sections, "
+        "with MUI_FINISHPAGE_RUN defined first"
+    )
+    finish_define = nsi.find("!define MUI_FINISHPAGE_RUN")
+    finish_page = nsi.find("!insertmacro MUI_PAGE_FINISH")
+    language = nsi.find("!insertmacro MUI_LANGUAGE")
+    assert 0 <= finish_define < finish_page < language, (
+        "MUI_FINISHPAGE_RUN must be defined before MUI_PAGE_FINISH, and pages must precede MUI_LANGUAGE"
+    )
+
+
 def test_version_and_installer_alignment_invariants():
     """VER-001: Version bumping protocol guarantees strict alignment between version.py and installer.iss."""
     version_py = SRC / "core" / "version.py"
