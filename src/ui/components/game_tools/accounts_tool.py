@@ -117,6 +117,7 @@ class AccountsTool(ctk.CTkFrame):
         btn_rc = ctk.CTkButton(
             launch_bar,
             text="Riot Client",
+            width=110,  # same floor for both (CTk defaults to 140) so the pair splits evenly
             image=ctk_glyph("launch", "#A0A7B4", 14), compound="left",
             font=get_font("caption", "bold"),
             height=26,
@@ -128,23 +129,30 @@ class AccountsTool(ctk.CTkFrame):
             command=self._launch_riot_client_only,
             cursor="hand2"
         )
-        btn_rc.pack(side="left", fill="x", expand=True, padx=(0, 2))
+        # Both launchers are secondary and spaced apart (#70): edge to edge with
+        # League in gold they read as a two-way switch, and the gold competed
+        # with the real primary ("Add account") and the Play tab's Launch Client.
+        btn_rc.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        self._btn_launch_rc = btn_rc
         CTkTooltip(btn_rc, "Launch Riot Games Client launcher")
 
         btn_lol = ctk.CTkButton(
             launch_bar,
             text="League Client",
-            image=ctk_glyph("play", "#0A1428", 12), compound="left",
+            width=110,  # same floor for both (CTk defaults to 140) so the pair splits evenly
+            image=ctk_glyph("play", "#A0A7B4", 12), compound="left",
             font=get_font("caption", "bold"),
             height=26,
-            fg_color=get_color("colors.accent.primary"),
-            hover_color="#D8BC82",
-            # Dark text on gold: white on #C8AA6E was ~2.2:1.
-            text_color="#0A1428",
+            fg_color=get_color("colors.background.card"),
+            hover_color=get_color("colors.state.hover"),
+            text_color=get_color("colors.text.primary"),
+            border_width=1,
+            border_color=get_color("colors.border.subtle"),
             command=self._launch_league_client,
             cursor="hand2"
         )
-        btn_lol.pack(side="left", fill="x", expand=True, padx=(2, 0))
+        btn_lol.pack(side="left", fill="x", expand=True, padx=(4, 0))
+        self._btn_launch_lol = btn_lol
         CTkTooltip(btn_lol, "Launch Riot Client and start League of Legends")
 
         # ── Add/Edit Form (hidden initially) ──

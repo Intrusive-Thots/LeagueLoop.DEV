@@ -2,6 +2,53 @@ import tkinter as tk
 from ui.components.factory import get_color
 from utils.logger import Logger
 
+def surface_color(widget, default=None):
+    """The painted background behind *widget*: the first ancestor (or the
+    widget itself) whose fg_color isn't "transparent". A LolToggle is a plain
+    Canvas, so it needs this to blend into the card it sits on (#67)."""
+    w = widget
+    while w is not None:
+        try:
+            col = w.cget("fg_color")
+        except Exception:
+            col = None
+        if col and col != "transparent":
+            if isinstance(col, (list, tuple)):
+                try:
+                    col = w._apply_appearance_mode(col)
+                except Exception:
+                    col = col[-1]
+            return col
+        w = getattr(w, "master", None)
+    return default if default is not None else get_color("colors.background.app", "#0A1428")
+
+
+def bind_toggle_label(label, toggle):
+    """Make *label* (a CTkLabel) flip *toggle* when its text is clicked.
+
+    CTkLabel draws a canvas behind a Tk label. On Windows that canvas stays
+    above the text, and a click aimed at the covered label is dropped, so
+    the switch never moves. Raising the text label makes it the widget that
+    receives the click. One event can still be delivered to both siblings;
+    the second delivery would flip the switch straight back.
+    """
+    seen = {"sig": None}
+
+    def _on_click(event):
+        sig = (getattr(event, "serial", None), getattr(event, "time", None))
+        if sig == seen["sig"]:
+            return "break"
+        seen["sig"] = sig
+        toggle()
+        return "break"
+
+    label.bind("<Button-1>", _on_click)
+    try:
+        label._label.lift()
+    except Exception as exc:
+        Logger.debug("LolToggle", "toggle label lift failed", exc=exc)
+
+
 class LolToggle(tk.Canvas):
     """Custom Riot-style animated sliding toggle switch using pure Canvas for maximum fidelity."""
     def __init__(self, master, width=32, height=16, variable=None, command=None, bg_color=None, **kwargs):

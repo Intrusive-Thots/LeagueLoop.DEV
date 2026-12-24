@@ -3,6 +3,17 @@ import customtkinter as ctk
 from ui.components.factory import get_color, get_font, get_radius
 from utils.logger import Logger
 
+# One left edge and one measure for the whole page (#82): the title, the
+# paragraphs and the waiver card all start at EDGE, and text wraps to the
+# width it actually has instead of hand-placed line breaks that left the
+# waiver ~100px short of its card's right edge.
+EDGE = 20
+WIDTH = 460
+TEXT_WRAP = WIDTH - 2 * EDGE        # 420: body paragraphs
+CARD_PAD = 12
+CARD_WRAP = TEXT_WRAP - 2 * CARD_PAD  # 396: waiver text inside its card
+
+
 class AboutPage(ctk.CTkToplevel):
     def __init__(self, master, **kwargs):
         super().__init__(master, **kwargs)
@@ -56,29 +67,29 @@ class AboutPage(ctk.CTkToplevel):
             header, text="INFO & ABOUT",
             font=("Beaufort for LOL", 16, "bold"),
             text_color=get_color("colors.accent.gold", "#C8AA6E"),
-        ).pack(side="left", padx=16, pady=16)
+        ).pack(side="left", padx=EDGE, pady=16)
 
         body = ctk.CTkFrame(self, fg_color="transparent")
-        body.pack(fill="both", expand=True, padx=20, pady=20)
+        body.pack(fill="both", expand=True, padx=EDGE, pady=(4, 20))
         
         ctk.CTkLabel(
             body, 
-            text="LeagueLoop is a companion overlay application designed to automate\n"
+            text="LeagueLoop is a companion overlay application designed to automate "
                  "and streamline League of Legends lobbies and matchmaking.",
             font=get_font("body"),
             text_color=get_color("colors.text.primary"),
-            justify="left"
+            wraplength=TEXT_WRAP, justify="left"
         ).pack(anchor="w", pady=(0, 12))
 
         ctk.CTkLabel(
             body, 
             text="How it works:\n"
-                 "It interfaces directly with the official League Client Update (LCU) API\n"
-                 "to safely read client state and send lobby commands automatically,\n"
+                 "It interfaces directly with the official League Client Update (LCU) API "
+                 "to safely read client state and send lobby commands automatically, "
                  "bypassing manual clicks without modifying game files.",
             font=get_font("body"),
             text_color=get_color("colors.text.muted"),
-            justify="left"
+            wraplength=TEXT_WRAP, justify="left"
         ).pack(anchor="w", pady=(0, 16))
 
         disclaimer_frame = ctk.CTkFrame(body, fg_color=get_color("colors.background.card"), corner_radius=get_radius("md"))
@@ -89,20 +100,20 @@ class AboutPage(ctk.CTkToplevel):
             text="LEGAL & LIABILITY WAIVER",
             font=get_font("caption", "bold"),
             text_color=get_color("colors.state.danger", "#e81123"),
-        ).pack(anchor="w", padx=12, pady=(12, 4))
+        ).pack(anchor="w", padx=CARD_PAD, pady=(12, 4))
         
         ctk.CTkLabel(
             disclaimer_frame, 
-            text="LeagueLoop was created under Riot Games' policy using assets\n"
-                 "owned by Riot Games. Riot Games does not endorse or sponsor\n"
-                 "this project. Furthermore, the creator is NOT liable for any\n"
-                 "account suspensions, spontaneous PC combustion, or emotional\n"
-                 "damage incurred while using this software. Use entirely at\n"
+            text="LeagueLoop was created under Riot Games' policy using assets "
+                 "owned by Riot Games. Riot Games does not endorse or sponsor "
+                 "this project. Furthermore, the creator is NOT liable for any "
+                 "account suspensions, spontaneous PC combustion, or emotional "
+                 "damage incurred while using this software. Use entirely at "
                  "your own risk.",
             font=get_font("caption"),
             text_color=get_color("colors.text.muted"),
-            justify="left"
-        ).pack(anchor="w", padx=12, pady=(0, 12))
+            wraplength=CARD_WRAP, justify="left"
+        ).pack(anchor="w", padx=CARD_PAD, pady=(0, 12))
 
         # Close Button
         btn_close = ctk.CTkButton(

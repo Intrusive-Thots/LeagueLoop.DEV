@@ -7,37 +7,68 @@ on:
   workflow_dispatch:
     inputs:
       create_release:
-        description: 'Create a new release'
+        description: 'Create a GitHub Release with the compiled installer'
         required: false
+        type: choice
+        options:
+          - 'false'
+          - 'true'
         default: 'false'
+      tag_name:
+        description: 'Release tag name (defaults to v<version> from src/core/version.py)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
 
 jobs:
   build-installer:
     name: Build Windows Installer
     runs-on: windows-latest
-    
+
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: 'pip'
+          cache-dependency-path: config/requirements.txt
+
+      - name: Check installer version alignment
+        run: python tools/bump_version.py --check
 
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r config/requirements.txt
-          pip install pyinstaller
 
-      - name: Get Version from Source
+      - name: Resolve version and release tag
         id: version
+        env:
+          INPUT_TAG_NAME: ${{ inputs.tag_name }}
         run: |
-          $version = (Get-Content src/core/version.py | Select-String "__version__" -Pattern).Line.Split('=')[1].Trim().Trim('"')
+          $version = python -c "from tools.bump_version import read_version; print(read_version())"
+          if (-not $version) {
+            Write-Error "Could not read __version__ from src/core/version.py"
+            exit 1
+          }
+          $tag = "$env:INPUT_TAG_NAME".Trim()
+          if (-not $tag) {
+            if ("$env:GITHUB_REF" -like "refs/tags/v*") {
+              $tag = "$env:GITHUB_REF_NAME"
+            } else {
+              $tag = "v$version"
+            }
+          }
           Write-Host "Version: $version"
-          echo "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Release tag: $tag"
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "tag_name=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Clean Previous Builds
         run: |
@@ -60,12 +91,23 @@ jobs:
 
       - name: Install NSIS
         run: |
-          choco install nsis -y
+          choco install nsis -y --no-progress
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\NSIS",
+            "$env:ProgramFiles\NSIS"
+          )
+          $nsisDir = $candidates | Where-Object { Test-Path (Join-Path $_ "makensis.exe") } | Select-Object -First 1
+          if (-not $nsisDir) {
+            Write-Error "NSIS installed but makensis.exe was not found"
+            exit 1
+          }
+          $nsisDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & (Join-Path $nsisDir "makensis.exe") /VERSION
 
       - name: Build Installer with NSIS
         run: |
           makensis -V2 installer.nsi
-          
+
       - name: Verify Installer
         run: |
           if (-not (Test-Path dist\LeagueLoop_Installer.exe)) {
@@ -76,31 +118,33 @@ jobs:
           Write-Host "Installer created successfully! Size: $([math]::Round($size, 2)) MB"
 
       - name: Upload Installer Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: LeagueLoop-Installer
           path: dist/LeagueLoop_Installer.exe
+          if-no-files-found: error
           retention-days: 30
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == 'true'
-        uses: softprops/action-gh-release@v1
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == 'true' && github.ref == 'refs/heads/main')
+        uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
           files: dist/LeagueLoop_Installer.exe
+          fail_on_unmatched_files: true
           name: LeagueLoop ${{ steps.version.outputs.version }}
           body: |
             ## LeagueLoop Installer
-            
+
             **Version:** ${{ steps.version.outputs.version }}
-            
+
             ### Installation
             1. Download `LeagueLoop_Installer.exe`
             2. Run the installer
             3. Launch LeagueLoop from Start Menu or Desktop
-            
+
             ### What's Changed
-            See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) for details.
+            See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/docs/CHANGELOG.md) for details.
           draft: false
           prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

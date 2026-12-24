@@ -36,6 +36,81 @@ if "LEAGUELOOP_LOG_DIR" not in os.environ:
     os.environ["LEAGUELOOP_LOG_DIR"] = _test_log_dir
 
 
+def _stop_ctk_windows_polling():
+    """Keep destroyed Tk windows from crashing the Windows suite.
+
+    CTkScrollableFrame bind_all's MouseWheel on every frame and never
+    removes it. After the champ-select menus and the earlier sidebars, the
+    next one walks a dead Tcl command and Windows kills the process.
+    Photo-image finalizers do the same once their window is gone. The app
+    still scrolls and still drops images while its window is open.
+    """
+    try:
+        from customtkinter.windows.widgets.appearance_mode.appearance_mode_tracker import (
+            AppearanceModeTracker,
+        )
+        from customtkinter.windows.widgets.scaling.scaling_tracker import ScalingTracker
+        import customtkinter.windows.ctk_tk as ctk_tk
+        import tkinter
+    except Exception:
+        return
+
+    ScalingTracker.deactivate_automatic_dpi_awareness = True
+    ScalingTracker.update_loop_running = True
+    AppearanceModeTracker.update_loop_running = True
+    ctk_tk.CTk._deactivate_windows_window_header_manipulation = True
+    ctk_tk.CTk._windows_set_titlebar_icon = lambda self: None
+
+    # CTkScrollableFrame.bind_all("<MouseWheel>") adds a global binding on
+    # every frame and never removes it. After the champ-select menus and the
+    # earlier sidebars, the next bind_all walks dead Tcl commands and Windows
+    # kills the process. Scrolling in these tests is not what is under test.
+    _scroll_binds = (
+        "<MouseWheel>", "<Button-4>", "<Button-5>",
+        "<KeyPress-Shift_L>", "<KeyPress-Shift_R>",
+        "<KeyRelease-Shift_L>", "<KeyRelease-Shift_R>",
+    )
+    _real_bind_all = tkinter.Misc.bind_all
+
+    def _bind_all(self, sequence=None, func=None, add=None):
+        if sequence in _scroll_binds:
+            return ""
+        return _real_bind_all(self, sequence, func, add)
+
+    tkinter.Misc.bind_all = _bind_all
+
+    def _silent_photo_del(self):
+        return
+
+    try:
+        from PIL import ImageTk
+        ImageTk.PhotoImage.__del__ = _silent_photo_del
+        ImageTk.BitmapImage.__del__ = _silent_photo_del
+    except Exception:
+        pass
+    if getattr(tkinter.PhotoImage, "__del__", None):
+        tkinter.PhotoImage.__del__ = _silent_photo_del
+
+    # CTkScrollbar._draw ends with update_idletasks() while the scrollable
+    # frame is still half-built. After enough windows, that idle pass on
+    # Windows walks a dead binding and access-violates. Drawing still happens;
+    # the idle flush does not.
+    import customtkinter.windows.widgets.ctk_scrollbar as _ctk_scrollbar
+    _real_draw = _ctk_scrollbar.CTkScrollbar._draw
+
+    def _draw_without_idle(self, no_color_updates=False):
+        canvas_update = self._canvas.update_idletasks
+        self._canvas.update_idletasks = lambda: None
+        try:
+            return _real_draw(self, no_color_updates=no_color_updates)
+        finally:
+            self._canvas.update_idletasks = canvas_update
+
+    _ctk_scrollbar.CTkScrollbar._draw = _draw_without_idle
+
+
+_stop_ctk_windows_polling()
+
 
 def pytest_sessionfinish(session, exitstatus):
     """Report threads that will keep the interpreter alive after the run."""

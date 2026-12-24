@@ -16,6 +16,17 @@ def needs_scrollbar(view) -> bool:
     return first > 0.0 or last < 1.0
 
 
+def _pair(padx):
+    """Normalise a Tk ``padx`` value (int, "6 0", (6, 0)) to an int pair."""
+    if isinstance(padx, str):
+        padx = padx.split()
+    if isinstance(padx, (list, tuple)):
+        vals = [int(float(str(v))) for v in padx] or [0]
+        return (vals[0], vals[-1])
+    v = int(float(str(padx)))
+    return (v, v)
+
+
 def autohide_scrollbar(frame):
     """Wire *frame* (a ``ctk.CTkScrollableFrame``) to show its bar only on overflow."""
     bar = getattr(frame, "_scrollbar", None)
@@ -28,8 +39,38 @@ def autohide_scrollbar(frame):
     # Flap guard: if the bar keeps flipping while the content size stays the
     # same, the layout depends on the bar itself; leave it shown.
     flips = {"count": 0, "content": None}
+    # #77: CTk insets the canvas on the left only (the bar's column supplies
+    # the right inset), so a hidden bar left content 6px off-centre: the Loot
+    # empty card sat 14px from the left edge and 7px from the right. While
+    # the bar is hidden, mirror the left inset on the right.
+    pad = {"orig": None}
+    if vertical:
+        try:
+            pad["orig"] = _pair(canvas.grid_info().get("padx", 0))
+        except Exception:
+            pad["orig"] = None
+
+    def _balance(shown):
+        orig = pad["orig"]
+        if orig is None or orig[0] == orig[1]:
+            return
+        want = orig if shown else (orig[0], orig[0])
+        try:
+            if _pair(canvas.grid_info().get("padx", 0)) != want:
+                tkinter.Grid.grid_configure(canvas, padx=want)
+        except tkinter.TclError:
+            pass
 
     def _sync():
+        try:
+            _sync_bar()
+        finally:
+            try:
+                _balance(bool(bar.winfo_manager()))
+            except Exception as exc:
+                Logger.debug("ScrollAutohide", f"Inset balance failed: {exc}", exc=exc)
+
+    def _sync_bar():
         pending["id"] = None
         try:
             view = canvas.yview() if vertical else canvas.xview()

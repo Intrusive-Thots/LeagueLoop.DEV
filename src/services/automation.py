@@ -2376,3 +2376,4 @@ class AutomationEngine:
                 self._log("Status update failed.")
         except Exception as e:
             Logger.debug("Auto", f"Set status error: {e}")
+            self._log("Status update failed.")

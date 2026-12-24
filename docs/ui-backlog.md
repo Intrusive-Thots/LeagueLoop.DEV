@@ -123,6 +123,373 @@ Priority order. #23 stays parked.
   `FORM_WRAP` (300) with `_balance_captions` evening two-line captions (no "pop." / "on main
   page" orphans); `tests/test_editor_caption_wrap.py`.
 
+## Pass 8 audit (2026-12-09, champ-select swap & trade menu from a9cd11b, offline fixtures)
+Rendered `ChampSwapBar` under Xvfb with ARAM: Mayhem, Ranked and Arena champ-select fixtures
+(harness `post_swap.py`, `execute_swap` stubbed, no LCU). Priority order. #23 stays parked.
+
+- [x] 45. **P1 Fixed-height menu** — the open menu was a fixed 280px holder: ranked (3 teammates)
+  and Arena (1) left a blank block with an empty scrollbar track, while ARAM (4 teammates +
+  8 bench) cut off after the first bench row behind an always-on scrollbar, plus a ~20px gap
+  above "Team". Holder now fits its rows (cap 320), `autohide_scrollbar` wired in, first
+  section header sits flush.
+- [x] 46. **P1 Bench as text rows** — the ARAM bench (the main swap target) was 8 stacked
+  34px name rows with a "Swap" tag each. Now a 5-column grid of 42px champion icon tiles
+  (click swaps, name + action in the tooltip; name text only if the icon isn't cached). The
+  full ARAM roster fits without scrolling. `tests/test_champ_swap_bar_layout.py`.
+- [x] 47. **P2 Missing champion icons** — `get_icon` returns None on first sight (not cached
+  yet, download starts) and rows only repaint when the roster changes, so a new champion's
+  row had no icon for the whole draft and its name sat ~34px left of the others. Rows and the
+  champion button now reserve a 28px icon well (`_slot`) and swap in the icon via
+  `get_icon_async(widget=row)`; bench tiles show the name until their icon lands. Late icons
+  for rows that were rebuilt or closed are dropped.
+- [x] 48. **P3 Text chevrons** — the champion button showed "▾"/"▴" characters. Now a drawn
+  `chev_down`/`chev_up` glyph (#8A93A0, 12px) on the button's right edge, like the other
+  collapsibles (#27); the button's image slot keeps the champion icon.
+- [x] 49. **P3 Action tag affordance** — the "Trade"/"Accept"/"Locked" tag now sits inside the
+  row button (`_ride`): hovering the tag lights the whole row, it has the hand cursor, and a
+  release on it runs the row's click. `tests/test_champ_swap_bar_rows.py` covers #47-#49.
+- [x] 50. **P3 Bench name fallback overflows** — with no icon (first run offline, or a
+  download that never lands) a bench tile showed the full champion name, and two-word names
+  ("Xin Zhao", "Tahm Kench") stretched their tile and broke the 5-column grid. Iconless tiles
+  now show two-letter initials (`_initials`: "TK", "KS", "Ma") in caption bold on a filled
+  #1A2332 well at the fixed 42px size; the name stays in the tooltip, and the well clears
+  when the icon lands. `tests/test_champ_swap_bar_layout.py`.
+
+## Pass 9 audit (2026-12-10, whole app, offline fixtures, Xvfb renders of every tab/popup/toast/menu)
+Rendered Play, Loot, Accounts, Auto, Settings, the "Match found" toast, the friend-list menu,
+About, all five automation editors, ARAM Priority List and Auto-Ban List (no LCU). Single-context
+review: the design detector reads web markup only, so it does not apply to this Tk app.
+Priority order. #23 stays parked.
+
+- [x] 51. **P2 List windows framed on two sides only** — `aram_list_window.py` /
+  `ban_list_window.py` draw a 2px gold border on `outer_frame`, but the header and footer bars
+  were packed edge to edge and painted over it, so the frame showed as two gold stripes down
+  the body's left and right edges (a coloured side stripe, which the craft floor refuses) with
+  no top or bottom. Bars now sit inside the frame (`FRAME_W` inset), so it reads as one
+  rectangle. `tests/test_list_window_chrome.py`.
+- [x] 52. **P3 Red close next to Done** — both list windows had a red-outlined × beside "Done";
+  both just close the window (edits are already saved), but red reads as "discard changes".
+  The × is now the automation editor's quiet ghost close (muted glyph, no border, hover fill)
+  at the window corner, with Done to its left as the primary action.
+- [x] 53. **P3 Raw hotkey strings** — Settings → Hotkeys showed the stored value as-is
+  ("ctrl+shift+l"), and the Find Match / Launch Client / power-button tooltips shouted it
+  ("CTRL+SHIFT+F"). New `ui/components/hotkey_label.py` `format_hotkey` gives "Ctrl+Shift+L"
+  (named keys: Esc, PgUp, F5…); the recorder (idle and success flash) and all three tooltips use
+  it. The stored value is unchanged. `tests/test_hotkey_label.py`.
+- [x] 54. **P3 Checkbox vs toggle in sibling windows** — the ARAM list footer used a checkbox
+  for "Auto-Add Played Champions", while the Auto-Ban footer and every other on/off setting use
+  a switch; footers were 36 vs 44px. The ARAM footer now uses the same gold `CTkSwitch` and
+  spacing (`SPACING_MD`/`SPACING_SM`), and both windows share `FOOTER_H = 44`.
+  `tests/test_list_window_chrome.py::test_footers_match`.
+- [x] 55. **P3 Toggle side in the Friend Auto-Join editor** — "VIP Invites Only" put its switch
+  left of the label, while "Show Icon on Main Page" above it (and every other toggle row) puts
+  it on the right. New `AutomationEditor._toggle_row` (bold label left, gold switch right,
+  label click flips the switch) now builds Show Icon, VIP Invites Only and the editor's
+  Respect Teammate Hovers row. `tests/test_automation_editor_chrome.py`.
+
+## Pass 11 audit (2026-12-10, whole app, offline fixtures)
+Re-rendered all five tabs, the "Match found" toast, the friend-list menu, About, the
+Auto Accept / Friend Auto-Join / Auto Honor / Auto Runes / Skip Stats / Auto Replays editors
+and both list windows under Xvfb (no LCU). Most of the app holds up after passes 1-10; two
+real issues found. The mini player did not map in the harness (1×1), so it is unreviewed.
+Priority order. #23 stays parked.
+
+- [x] 56. **P2 Automation editor frame open at the top** — the editor's 1px gold frame was
+  painted over by its header bar (packed edge to edge), so every automation editor showed gold
+  down the sides and bottom but none across the top — the same defect #51 fixed in the list
+  windows. Header now sits inside the frame (`FRAME_W` inset); the frame is a full rectangle.
+  `tests/test_automation_editor_chrome.py::test_header_sits_inside_gold_frame`.
+- [x] 57. **P3 VIP list hint never shows** — the Friend Auto-Join "VIP Invite List" entry has
+  `placeholder_text="e.g. Faker, Doublelift..."`, but it is bound to a `textvariable`, and
+  CustomTkinter never draws a placeholder on a textvariable entry, so the empty field is a
+  blank box with no example of the expected format. The entry is now unbound: the saved list
+  is inserted directly and read back through a small `_EntryValue` on save (an empty field
+  saves "", never the hint); the hint uses `colors.text.muted` (≈5.3:1).
+  `tests/test_vip_list_placeholder.py`.
+
+## Pass 12 audit (2026-12-11, whole app incl. mini player, offline fixtures)
+Re-rendered all five tabs, the "Match found" toast, the friend-list menu, About, the Auto
+Accept / Friend Auto-Join / Auto Honor / Auto Runes / Skip Stats editors and — for the first
+time — the mini player (compact tracker). The harness now shows it the way `main.py`'s
+orb/compact path does (`update_state` + `show()`; it starts withdrawn, hence the old 1×1).
+Tabs, editors, toast and menu hold up after passes 1-11; the two real issues are both in the
+mini player. Priority order. #23 stays parked.
+
+- [x] 58. **P2 Mini player shows raw LCU phase** — the compact tracker printed the gameflow
+  string as-is: "Phase: ChampSelect", "Phase: None", "Phase: WaitingForStats", while the
+  sidebar header says "Champ select" / "Queue idle" / "Post-game". New
+  `ui/components/phase_label.py` maps every phase to the header's words and colours (Match
+  found green, Game disconnected red) and humanises unknown phases; the mini player uses it.
+  `tests/test_phase_label.py`.
+- [x] 59. **P3 Mini player has no edge** — it was a frameless (`overrideredirect`) 400×60
+  `background.card` slab with no border, floated topmost over the League client, so its edge
+  disappeared against dark client art. Its content now sits in an `outer_frame` with the same
+  1px gold border (`FRAME_W = 1`, square corners) as the automation editors and list windows
+  (#51/#56); drag still works from anywhere (toplevel bindings). Pass 13.
+  `tests/test_mini_player_frame.py`.
+
+## Pass 13 audit (2026-12-11, whole app incl. queue-mode menu, offline fixtures)
+Re-rendered all five tabs, the "Match found" toast, the friend-list menu, About, the Auto
+Accept / Friend Auto-Join / Auto Honor / Auto Runes / Skip Stats / Auto Replays editors, the
+mini player and — for the first time — the session header's queue-mode menu (click "ARAM";
+the harness had never posted it). Tabs, editors, toast and friend menu hold up after passes
+1-12. (About has no frame in Xvfb only because there is no window manager; it is a normal
+decorated window on Windows, so not an issue.) Priority order. #23 stays parked.
+
+- [x] 60. **P2 Queue-mode menu is the one unpolished menu** — it opened at the pointer with a
+  hard-coded `Segoe UI 9` style that matched nothing else (gold-filled hover, no edge), a fake
+  disabled "── ARAM ──" header row drawn with box-drawing characters (Tk ignores `foreground`
+  on disabled entries, so the intended gold rendered grey) that only repeated the first item,
+  and no mark on the selected mode. Now styled like the friend-list menu (card surface,
+  `#2A3644` hover, 1px edge, Inter 12px), header row removed, a drawn gold check marks the
+  current mode (blank of the same size keeps labels aligned), and it opens directly under the
+  mode label. `tests/test_mode_menu.py`.
+- [x] 61. **P3 Mode label has no affordance** — "ARAM" in the session header opens the mode
+  menu, but it was plain gold text; only the hand cursor hinted it was clickable. The label
+  now carries the drawn gold `chev_down` glyph (12px, `compound="right"`), so it is part of
+  the label: clicking the name or the chevron opens the menu, and the label text stays the
+  bare mode name the menu reads to tick the current mode. Pass 14.
+  `tests/test_mode_menu.py::ModeLabelChevronTests`.
+- [x] 62. **P3 Auto tab master card out of line** — the "All automations" card was packed
+  with `padx=0` and no border, so it was 10px wider each side than the QUEUE / CHAMP SELECT /
+  POST-GAME cards. It now has their `padx=CARD_PAD` inset and 1px `#1E2838` edge. The switch
+  was also out of the toggle column because its canvas was 48x24 while the track is drawn at
+  32x16 (16px of blank canvas on the right); it now uses the default 32x16 canvas with the
+  rows' 8px inset, so its right edge matches the row toggles, and the text column uses the
+  rows' 8px icon inset with `pady=1` so it no longer covers the card's top/bottom edge.
+  Pass 14. `tests/test_master_card_alignment.py`.
+
+Pass 14 (2026-12-11): #61 and #62 closed; only #23 (live client) remains, so the next pass
+should run a fresh whole-app critique/audit.
+
+## Pass 15 audit (2026-12-14, whole app after the main sync, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, every automation editor, the
+auto-ban and ARAM priority windows, the champ-select swap/trade menu (ARAM Mayhem, Ranked,
+Arena, hover, cold and offline icons) and — new this pass — the sidebar driven through the
+real phase flow (`update_queue_state`: Lobby → Matchmaking → ChampSelect → EndOfGame,
+`llharness/phases.sh`, `post_swap_live.py`) instead of only forcing the header state. The
+tabs, editors, menus and swap menu hold up after passes 1-14; the problems are all in the
+phase action row under the swap menu. Priority order. #23 stays parked.
+
+- [x] 63. **P1 No way to leave the queue; the queue row's "Dodge" quits the client** — during
+  Matchmaking, Find Match (the Start/Cancel button) is hidden and the row shows Requeue +
+  Dodge. The only visible "get me out" control was Dodge, which POSTs
+  `/process-control/v1/process/quit` and closes League. The queue row is now Requeue +
+  **Cancel** (`_cancel_queue`: the same `DELETE /lol-lobby/v2/lobby/matchmaking/search` the
+  power button and Find Match already use, with an in-flight guard and a log line). Dodge
+  is shown only in champ select. Pass 15. `tests/test_queue_actions.py`.
+- [x] 64. **P1 Champ-select Dodge is one click and looks like a normal action** — it
+  force-quits the client (dodge penalties apply) on a single click, drawn with the same gold
+  outline as Find Match / Requeue, right under the swap menu and quick-icon row where misclicks
+  happen. It was also 32px tall next to 36px Requeue. It now uses the danger style
+  (red edge and text, like Kill Processes), is full `BTN_HEIGHT`, and needs two clicks: the
+  first arms it ("Click again to dodge", brighter red edge) for 3 s, then it reverts; any
+  phase change disarms it. Tooltip names the penalty. Pass 15.
+  `tests/test_queue_actions.py`.
+- [x] 65. **P2 Phase action jumps below the quick-icon row** — idle, Find Match sits above the
+  quick-automation icons; in Matchmaking / ChampSelect / post-game, Requeue+Cancel, Dodge and
+  Play Again were packed after the icon row, so the main action changed position between
+  phases. All four now go through `_pack_phase_action`, which packs them
+  `before=quick_icon_bar` when it is mapped, so the phase action always takes Find Match's
+  slot. Pass 16. `tests/test_queue_actions.py`.
+- [x] 66. **P3 Automation editors are a fixed 380x480** — Skip Stats left ~150px and Auto
+  Accept ~70px of empty card above Save/Cancel. `_fit_to_content` sets the body's canvas to
+  the form height and sizes the window to it (380 wide, 220 min, 480 max); past 480 the body
+  keeps the overflow and scrolls so Save/Cancel are never squeezed out. Offline heights:
+  Skip Stats 323, Auto Accept 373, Auto Honor 467, Auto Select Skin / ARAM Picker 273.
+  Pass 16. `tests/test_automation_editor_fit.py`.
+
+Pass 15 (2026-12-14): #63 and #64 closed; #65, #66 open.
+
+Pass 16 (2026-12-14): #65 and #66 closed; only #23 (live client) remains, so the next pass
+should run a fresh whole-app critique/audit.
+
+## Pass 17 audit (2026-12-14, whole app, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, every automation editor, the
+auto-ban and ARAM priority windows and the phase flow (idle → Matchmaking → ChampSelect →
+armed Dodge → post-game). The phase row, swap menu, tabs and toasts hold up after pass 16.
+What's left is consistency between the sidebar and its popups, spacing in Settings, and copy.
+Priority order. #23 stays parked.
+
+- [x] 67. **P2 Popup switches are a different control from the sidebar's** — the automation
+  editors (Show Icon, VIP Invites Only) and both list-window footers (Respect Teammate Hovers,
+  Auto-Add Played Champions) used `CTkSwitch`: a thin track with an oversized light-grey knob
+  hanging over it. The Auto tab, the master switch and Settings all use the 32x16 `LolToggle`
+  pill (gold/cream on, slate/grey off), so one setting looked like two different
+  controls. All four now use `LolToggle`, with the canvas bg taken from the card or footer it
+  sits on (`lol_toggle.surface_color`) so the corners blend in. The footers keep their text as
+  a separate label that also flips the toggle when clicked. Pass 17.
+  `tests/test_list_window_chrome.py`, `tests/test_automation_editor_chrome.py`.
+- [x] 68. **P2 Settings rows with captions run into each other** — rows in Replays, Performance
+  and Diagnostics were 6px apart (`INNER_GAP`), about the same as a title-to-caption gap, so
+  "MTU 1428, Cloudflare DNS, & TCPNoDelay" read as part of "Kill background processes".
+  Captioned rows now use `SETTINGS_ROW_GAP` (12px); the hotkey and Automation & Behavior rows
+  keep 6px. Pass 17. `tests/test_settings_row_gap.py`.
+- [x] 69. **P3 Editor copy says "Main Page"** — every editor opened with "Show Icon on Main Page"
+  / "Displays quick action toggle icon below 'Find Match' button on main page". The app has no
+  main page (it's the Play tab). Now "Show on Play Tab" / "Adds a quick on/off icon under Find
+  Match." Field labels drop their asides: "Accept Delay" (the value already reads "2.0s") and
+  "VIP Invite List", whose caption now ends "Separate names with commas." Pass 18.
+  `tests/test_editor_and_launcher_copy.py`.
+- [x] 70. **P3 Accounts launcher pair reads as a segmented toggle** — "Riot Client" (dark) and
+  "League Client" (gold) sat edge to edge, so they looked like a two-way switch with League
+  selected, and the gold competed with the real primary, "Add account". Both launchers now
+  share the secondary card style (border, muted glyph), sit 8px apart and split the row
+  evenly (110px floor each instead of CTk's 140 default). Pass 18.
+  `tests/test_editor_and_launcher_copy.py`.
+- [x] 71. **P3 Loot offline state has a fake button** — the empty-state card showed a disabled
+  "Waiting for client" button that repeated "Loot shows up here once League is running.", and
+  the enabled Refresh button sat right below it. Offline, the card now ends in a muted
+  "● Waiting for client" status line (the Play tab's "● state" form) and has no button, so
+  Refresh is the only thing that looks clickable. Empty and error cards keep Scan again /
+  Retry. Pass 19. `tests/test_loot_offline_state.py`.
+
+Pass 17 (2026-12-14): #67 and #68 closed; #69-#71 open.
+
+Pass 18 (2026-12-15): #69 and #70 closed; #71 open.
+
+Pass 19 (2026-12-15): #71 closed.
+
+## Pass 19 audit (2026-12-15, whole app, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, the Auto Accept / Friend
+Auto-Join / Skip Stats editors, the auto-ban and ARAM priority windows and the phase flow
+(idle → Matchmaking → ChampSelect → armed Dodge → post-game), plus a runtime scan of every
+disabled CTkButton's colours. Most of the app holds up; two real issues. #23 stays parked.
+
+- [x] 72. **P2 Friend List header actions look live when disabled** — with no friends online,
+  Invite All and Export are disabled, but CTk's default disabled text (gray60, #999) is
+  brighter than their muted enabled colour (#8A93A0), and the person glyph kept its colour,
+  so the dead Invite All read as the most clickable thing in the header. Disabled now uses
+  `colors.text.disabled` for text and glyph and drops the hand cursor; re-enabling restores
+  both. The runtime scan found no other buttons with the default disabled colour. Pass 19.
+  `tests/test_pass19_audit.py`.
+- [x] 73. **P3 Settings › Profile is buried and fails silently** — the custom-status card was
+  the only collapsed card in Settings and sat below About, and pressing Enter with League
+  closed did nothing (the service also swallowed request errors). The card now sits between
+  Performance and Diagnostics, open, with a "Custom status" title on the same left edge and
+  type as the other rows and the placeholder "Type a status, press Enter". Enter with League
+  closed shows "Start League to set status" in the footer log, an empty Enter stays quiet,
+  and a failed request logs "Status update failed.". Pass 19. `tests/test_pass19_audit.py`.
+
+Pass 19 (2026-12-15): #72 and #73 closed; only #23 (live client) remains.
+
+## Pass 20 audit (2026-12-16, whole app, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, the Auto Accept / Friend
+Auto-Join / Skip Stats editors, the auto-ban and ARAM priority windows and the phase flow
+(idle → Matchmaking → ChampSelect → armed Dodge → post-game). Tabs, phase row, editors and
+toasts hold up after pass 19; the two real issues are in the list windows. #23 stays parked.
+
+- [x] 74. **P2 List-window header tools: look-alike glyphs, live on an empty list** — Import
+  and Export were the unicode glyphs ⎗ / ⎘, near-identical at 12px and drawn by whatever
+  font the system falls back to, beside the drawn undo / plus icons. On an empty list
+  Export and Edit stayed live: Export answered with an error toast, Edit opened an edit
+  bar with nothing to edit. Both are now drawn tray glyphs (`glyphs.py` "import" /
+  "export", arrow in / out); the friend list's Export uses the same glyph. On an empty list
+  Export and Edit disable with `colors.text.disabled` and no hand cursor; Edit stays live
+  while edit mode is on so Done always works; Import stays live (it's how an empty list
+  gets filled). Pass 20. `tests/test_pass20_audit.py`.
+- [x] 75. **P3 ARAM list "Append to Bottom" is live while Auto-Add is off** — the position
+  selector only matters for auto-added champions, but with the Auto-Add toggle off it
+  looked as clickable as Done. It now dims (disabled text, flat arrow segment) and stops
+  opening until Auto-Add is on; the saved choice is kept. Pass 20.
+  `tests/test_pass20_audit.py`.
+
+Pass 20 (2026-12-16): #74 and #75 closed; only #23 (live client) remains, so the next pass
+should run a fresh whole-app critique/audit.
+
+## Pass 21 audit (2026-12-16, whole app, offline fixtures)
+Re-rendered all five tabs, Settings and Auto scrolled to the bottom, the "Match found" toast,
+the friend-list and queue-mode menus, About, the mini player, the Auto Accept / Friend
+Auto-Join / Skip Stats editors, the auto-ban window (empty and with three bans) and the
+ARAM priority window, and the phase flow (idle → Matchmaking → ChampSelect → armed Dodge →
+post-game), with edge measurements on the cards and grids. Two real alignment issues, both
+in shared components. #23 stays parked.
+
+- [x] 76. **P2 List-window champion grid floats mid-window** — the grid frame is only as wide
+  as its columns and was packed with the default centre anchor, so a short ranked list
+  (three bans, the ten-champion ARAM list) sat in the middle of the 800px window, 30-270px
+  in from the "BAN LIST" / "ARAM LIST" header and the search row, and a list read as if
+  #1 were in the middle. Items now start at the content's left edge, in line with the
+  search field; the empty "Add Champion" tile stays centred as an empty state. Pass 21.
+  `tests/test_pass21_audit.py`.
+- [x] 77. **P3 Scroll panels sit off-centre while their scrollbar is hidden** —
+  CTkScrollableFrame insets its canvas on the left only (the bar's column gives the right
+  inset), so once `autohide_scrollbar` hid the bar, content was ~6px off-centre: the Loot
+  empty card sat 14px from the left edge and 7px from the right, Accounts' Add account and
+  the Auto tab cards were 4-6px short of symmetric. While the bar is hidden the left inset
+  is now mirrored on the right; a shown bar keeps CTk's layout. Pass 21.
+  `tests/test_pass21_audit.py`.
+
+Pass 21 (2026-12-16): #76 and #77 closed; only #23 (live client) remains.
+
+## Pass 22 audit (2026-12-16, whole app, offline fixtures)
+Re-rendered all five tabs, Settings scrolled to the bottom, the "Match found" toast, the
+friend-list and queue-mode menus, About, the mini player, the Auto Accept / Friend
+Auto-Join / Skip Stats / Auto Honor editors, the auto-ban and ARAM priority windows (idle
+and in edit mode) and the phase flow (idle → Matchmaking → ChampSelect → armed Dodge →
+post-game), with edge measurements on the editors, plus a keyboard check of every popup.
+The tabs, phase row and toasts hold up after pass 21; the issues are in the popups.
+Priority order. #23 stays parked.
+
+- [x] 78. **P2 List windows show two "Done" buttons in edit mode** — entering edit mode
+  turned the list header's "Edit" into a red "Done", a few pixels from the window's gold
+  "Done" that closes the window. Two controls with one name, and the red read as
+  destructive though leaving edit mode deletes nothing. The toggle now reads
+  "Stop editing" in gold and goes back to "Edit". Pass 22. `tests/test_pass22_audit.py`.
+- [x] 79. **P2 Borderless popups ignore Escape** — the automation editors (modal, with a
+  grab) and the auto-ban / ARAM list windows have no OS title bar and no Escape binding,
+  so the keyboard way out was Tab-ing to Cancel/Done (About already closed on Escape).
+  Escape now cancels an editor without saving; in a list window it backs out one layer
+  (import preview, then edit mode, then a typed search and its suggestions) and then
+  closes like Done. Pass 22. `tests/test_pass22_audit.py`.
+- [x] 80. **P3 Editor cards sit 5px inside the Save/Cancel edge** — the editor body is a
+  CTkScrollableFrame packed at 12px, and its canvas adds its own ~5px inset, so the
+  cards run 17px from the frame while the header title and the Save/Cancel pair sit at
+  12px: Cancel's right edge overhangs the cards by 6px in every editor (measured at
+  801 vs 807 in Auto Accept, Skip Stats, Auto Honor). The transparent body now has
+  `corner_radius=0`, which removes CTk's corner_radius + border_width canvas inset: the
+  cards run 452-807 in the rendered Auto Accept editor, flush with Save/Cancel
+  (708-807), and the header-to-card gap is 12px like the card-to-footer gap. Checked
+  in Auto Accept, Friend Auto-Join, Skip Stats, Auto Honor and Auto Runes. Pass 23.
+  `tests/test_pass23_audit.py`.
+
+Pass 22 (2026-12-16): #78 and #79 closed; #80 open.
+
+Pass 23 (2026-12-17): #80 closed; only #23 (live client) remains, so the next pass
+should run a fresh whole-app critique/audit rather than invent work.
+
+## Pass 24 audit (2026-12-17, whole app, offline fixtures)
+Re-rendered all five tabs, Settings scrolled to the bottom, the "Match found" toast, the
+friend-list and queue-mode menus, About, the mini player, the Auto Accept / Friend
+Auto-Join / Skip Stats / Auto Honor editors, the auto-ban (empty) and ARAM priority
+windows and the phase flow (idle → Matchmaking → ChampSelect → armed Dodge → post-game),
+plus a runtime scan of every mapped disabled CTkButton (state, colours, cursor). Tabs,
+phase row, editors, list windows and toasts hold up after pass 23; two real issues.
+Priority order. #23 stays parked.
+
+- [x] 81. **P2 Loot tab's disabled actions break the disabled convention** — with League
+  closed, Claim and Open All were disabled but kept the hand cursor and used the enabled
+  muted colour (#8A93A0) instead of `colors.text.disabled`, the only disabled buttons in
+  the app that did (the scan found the friend-list header already right, #72). A dead
+  Open All also kept a filled grey block, the heaviest control in the card under the live
+  Refresh, and while busy it went disabled on its gold fill (grey text on gold). One
+  `_set_action_enabled` now drives offline, busy and ready: disabled = disabled-token
+  text, no hand cursor, and Open All becomes the same outlined ghost as Claim; enabled
+  restores the gold fill and the hand cursor. Refresh stays live offline (it is the
+  re-check). Pass 24. `tests/test_pass24_audit.py`.
+- [x] 82. **P3 About page: title off the body edge, text hand-wrapped short** — "INFO &
+  ABOUT" sat at 16px while the body started at 20px, and every paragraph used hard line
+  breaks: the waiver stopped ~100px short of its card's right edge (lines ended at 741 in
+  a card ending at 840). Title and body now share one 20px edge, text wraps to the width
+  it has (420px body, 396px inside the card), and the gap under the title shrinks from
+  ~40px to ~24px. Copy unchanged. Pass 24. `tests/test_pass24_audit.py`.
+
+Pass 24 (2026-12-17): #81 and #82 closed; only #23 (live client) remains.
+
 ## Blocked (needs a live League client)
 23. Real LCU phase transitions + status pill; champ-select pick/ban panel and ARAM bench
     live highlight; loot opening/crafting results, item art, loot category icons; real

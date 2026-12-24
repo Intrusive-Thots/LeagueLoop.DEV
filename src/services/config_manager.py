@@ -122,6 +122,9 @@ DEFAULT_CONFIG = {
     # expire when the patch changes, and the download is a client request the
     # user has to ask for.
     "auto_save_replays": False,
+    # Champion icon under the match type during champ select. On so the
+    # menu is there the first time; Settings can turn it off.
+    "champ_select_swap_button": True,
     "auto_runes_enabled": False,
     "aram_auto_add_played": False
 }

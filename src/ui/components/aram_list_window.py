@@ -7,7 +7,10 @@ import ctypes.wintypes  # `import ctypes` alone does not provide this
 from ui.components.glyphs import ctk_glyph
 import customtkinter as ctk
 from ui.components.factory import get_color, get_font
+from ui.components.lol_toggle import LolToggle, bind_toggle_label, surface_color  # type: ignore
+from ui.components.popup_keyboard import EscapeRouter, disarm_windows_caption
 from ui.components.priority_grid import PriorityIconGrid, CELL_PITCH
+from core.constants import SPACING_MD, SPACING_SM
 from utils.logger import Logger
 
 _LEAGUE_TITLES = {"league of legends"}
@@ -56,6 +59,12 @@ def _get_league_client_rect():
     return None
 
 
+# Width of the gold window frame; header/footer bars sit inside it.
+FRAME_W = 2
+# Options footer height, shared with the Auto-Ban list window (#54).
+FOOTER_H = 44
+
+
 class AramListWindow(ctk.CTkToplevel):
     """Top-drawer overlay window for the ARAM Champion Priority List."""
 
@@ -63,6 +72,10 @@ class AramListWindow(ctk.CTkToplevel):
     _last_aram_champ_select_state = None  # {"bench": [...], "me": ..., "team": [...]}
 
     def __init__(self, master, config, assets, **kwargs):
+        # Before CTkToplevel.__init__. On Windows that init withdraws the
+        # window to recolor a caption and then focuses the parent again.
+        # Escape would be delivered there. See popup_keyboard.
+        disarm_windows_caption(self)
         super().__init__(master, **kwargs)
         self.config = config
         self.assets = assets
@@ -84,20 +97,32 @@ class AramListWindow(ctk.CTkToplevel):
         self._build_ui()
         self._setup_dragging()
 
+        # Size immediately; the deferred call recenters once the parent is placed.
+        self._set_initial_geometry()
         self.after(50, self._set_initial_geometry)
         self.bind("<Configure>", self._on_resize)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.bind("<Escape>", self._on_escape)
+        # Keys go to the focus widget. Claim it, and if Windows leaves focus
+        # on the parent anyway, still treat Escape as this window's until the
+        # user clicks somewhere else.
+        self._escape_router = EscapeRouter(self, self._on_escape)
+        self._claim_keyboard()
+        self.after_idle(self._claim_keyboard)
+
+    def _claim_keyboard(self):
         try:
-            self.lift()
-            self.focus_force()
+            if self.winfo_exists():
+                self.lift()
+                self.focus_force()
         except Exception as exc:
-            Logger.debug("AramListWindow", "__init__ suppressed an error", exc=exc)
+            Logger.debug("AramListWindow", "claim keyboard failed", exc=exc)
 
     def _build_ui(self):
         self.outer_frame = ctk.CTkFrame(
             self,
             fg_color="#0A1428",
-            border_width=2,
+            border_width=FRAME_W,
             border_color=get_color("colors.accent.gold", "#C8AA6E"),
             corner_radius=0,
         )
@@ -107,7 +132,7 @@ class AramListWindow(ctk.CTkToplevel):
         self.header = ctk.CTkFrame(
             self.outer_frame, fg_color="#121C2A", height=36, corner_radius=0
         )
-        self.header.pack(fill="x", side="top")
+        self.header.pack(fill="x", side="top", padx=FRAME_W, pady=(FRAME_W, 0))
         self.header.pack_propagate(False)
 
         ctk.CTkLabel(
@@ -150,6 +175,22 @@ class AramListWindow(ctk.CTkToplevel):
             height=20,
         ).pack(side="left", padx=4)
 
+        # Window-corner close: a quiet ghost like the automation editor's.
+        # It only closes (same as Done), so it carries no red "discard" colour.
+        self.btn_close = ctk.CTkButton(
+            self.header,
+            text="",
+            image=ctk_glyph("close", get_color("colors.text.muted", "#8A93A0"), 14),
+            width=28,
+            height=28,
+            corner_radius=14,
+            fg_color="transparent",
+            hover_color=get_color("colors.state.hover", "#1A2332"),
+            command=self._on_close,
+            cursor="hand2",
+        )
+        self.btn_close.pack(side="right", padx=(0, 6))
+
         self.btn_done = ctk.CTkButton(
             self.header,
             text="Done",
@@ -165,31 +206,15 @@ class AramListWindow(ctk.CTkToplevel):
             command=self._on_close,
             cursor="hand2",
         )
-        self.btn_done.pack(side="right", padx=(4, 8))
+        self.btn_done.pack(side="right", padx=(0, 4))
 
-        self.btn_close = ctk.CTkButton(
-            self.header,
-            text="",
-            image=ctk_glyph("close", "#FF4655", 12),
-            width=28,
-            height=26,
-            corner_radius=4,
-            font=get_font("body", "bold"),
-            fg_color="transparent",
-            text_color="#FF4655",
-            hover_color="#3A1924",
-            border_width=1,
-            border_color="#5A2030",
-            command=self._on_close,
-            cursor="hand2",
-        )
-        self.btn_close.pack(side="right", padx=4)
 
-        # Footer Bar with ARAM Picker sub-settings
+        # Footer Bar with ARAM Picker sub-settings. Same height and switch as
+        # the Auto-Ban list footer (#54): every on/off setting is a switch.
         self.footer_bar = ctk.CTkFrame(
-            self.outer_frame, fg_color="#121C2A", height=36, corner_radius=0
+            self.outer_frame, fg_color="#121C2A", height=FOOTER_H, corner_radius=0
         )
-        self.footer_bar.pack(fill="x", side="bottom")
+        self.footer_bar.pack(fill="x", side="bottom", padx=FRAME_W, pady=(0, FRAME_W))
         self.footer_bar.pack_propagate(False)
 
         self.var_auto_add = ctk.BooleanVar(
@@ -201,22 +226,25 @@ class AramListWindow(ctk.CTkToplevel):
             self.config.set("aram_auto_add_played", val)
             if hasattr(self.master, "var_auto_add_played"):
                 self.master.var_auto_add_played.set(val)
+            self._sync_auto_add_position()
 
-        self.chk_auto_add = ctk.CTkCheckBox(
+        # The app's LolToggle (#67), with its own clickable label.
+        self.chk_auto_add = LolToggle(
             self.footer_bar,
-            text="Auto-Add Played Champions to ARAM List",
             variable=self.var_auto_add,
             command=_on_toggle_auto_add,
-            font=get_font("caption", "bold"),
-            text_color=get_color("colors.text.primary", "#F0E6D2"),
-            fg_color=get_color("colors.accent.gold", "#C8AA6E"),
-            hover_color="#A88B4A",
-            border_width=1,
-            checkbox_width=18,
-            checkbox_height=18,
-            corner_radius=4,
+            bg_color=surface_color(self.footer_bar),
         )
-        self.chk_auto_add.pack(side="left", padx=12, pady=8)
+        self.chk_auto_add.pack(side="left", padx=(SPACING_MD, 8), pady=SPACING_SM)
+        self.lbl_auto_add = ctk.CTkLabel(
+            self.footer_bar,
+            text="Auto-Add Played Champions to ARAM List",
+            font=get_font("caption", "bold"),
+            text_color=get_color("colors.text.primary"),
+            cursor="hand2",
+        )
+        self.lbl_auto_add.pack(side="left")
+        bind_toggle_label(self.lbl_auto_add, self.chk_auto_add.toggle)
 
         def _on_pos_change(choice):
             pos = "top" if "Top" in choice else "bottom"
@@ -238,7 +266,8 @@ class AramListWindow(ctk.CTkToplevel):
             dropdown_fg_color="#1A2332",
         )
         self.opt_pos.set(pos_display)
-        self.opt_pos.pack(side="right", padx=12, pady=8)
+        self.opt_pos.pack(side="right", padx=SPACING_MD, pady=SPACING_SM)
+        self._sync_auto_add_position()
 
         self.body_frame = ctk.CTkFrame(self.outer_frame, fg_color="transparent")
         self.body_frame.pack(fill="both", expand=True, padx=8, pady=(4, 8))
@@ -255,6 +284,24 @@ class AramListWindow(ctk.CTkToplevel):
 
         if AramListWindow._last_aram_champ_select_state:
             self._apply_live_champ_select_state()
+
+    def _sync_auto_add_position(self):
+        """#75: where auto-added champions go only matters while Auto-Add is
+        on. With it off the selector looked as live as the Done button, so it
+        now dims and stops opening; the saved choice is kept."""
+        opt = getattr(self, "opt_pos", None)
+        if opt is None:
+            return
+        on = bool(self.var_auto_add.get())
+        try:
+            opt.configure(
+                state="normal" if on else "disabled",
+                text_color=get_color("colors.text.primary"),
+                text_color_disabled=get_color("colors.text.disabled", "#6B7584"),
+                button_color="#243042" if on else "#1A2332",
+            )
+        except Exception as exc:
+            Logger.debug("AramListWindow", "_sync_auto_add_position suppressed an error", exc=exc)
 
     def _apply_live_champ_select_state(self):
         state = AramListWindow._last_aram_champ_select_state
@@ -358,10 +405,24 @@ class AramListWindow(ctk.CTkToplevel):
             Logger.debug("AramListWindow", "screen clamp failed", exc=exc)
         self._apply_geometry(w, h, x, y)
 
+    def _on_escape(self, _event=None):
+        """#79: borderless, so Escape is the keyboard way out. It first backs
+        out of whatever the list is doing (import, edit mode, a search), then
+        closes like Done."""
+        grid = getattr(self, "grid_widget", None)
+        if grid is not None and grid.handle_escape():
+            return "break"
+        self._on_close()
+        return "break"
+
     def _on_close(self):
         self.destroy()
 
     def destroy(self):
+        router = getattr(self, "_escape_router", None)
+        if router is not None:
+            self._escape_router = None
+            router.close()
         AramListWindow._instance = None
         super().destroy()
 

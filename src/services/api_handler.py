@@ -2387,6 +2387,9 @@ class LCUClient:
         "/lol-champ-select/v1/session/actions",
         "/lol-champ-select/v1/session/my-selection",
         "/lol-champ-select/v1/session/bench",
+        # A trade is only valid for this champ select. Replaying it after a
+        # reconnect would fire into whatever draft comes next.
+        "/lol-champ-select/v1/session/champion-swaps",
         "/lol-matchmaking/v1/ready-check",
         "/lol-honor-v2/v1/honor-player",
         "/riotclient",

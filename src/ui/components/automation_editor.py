@@ -7,8 +7,13 @@ import customtkinter as ctk  # type: ignore
 from ui.components.scroll_autohide import autohide_scrollbar
 
 from ui.components.factory import get_color, get_font  # type: ignore
+from ui.components.lol_toggle import LolToggle, bind_toggle_label, surface_color  # type: ignore
 from core.constants import SPACING_SM, SPACING_MD  # type: ignore
 from utils.logger import Logger
+
+# Gold window frame width; header sits inside it (#56).
+FRAME_W = 1
+
 
 def _wrapped_lines(text, measure, width):
     """Line count of greedy word wrap of *text* at *width* px (Tk-style)."""
@@ -22,8 +27,28 @@ def _wrapped_lines(text, measure, width):
     return lines
 
 
+# Editor width; height fits the content up to EDITOR_MAX_H, then the body
+# scrolls (#66). EDITOR_MIN_H keeps a one-row editor from looking like a toast.
+EDITOR_W = 380
+EDITOR_MAX_H = 480
+EDITOR_MIN_H = 220
+
 # Caption wrap inside the 380px dialog's 12px-padded cards (body − scrollbar − padding).
 FORM_WRAP = 300
+
+
+class _EntryValue:
+    """Read-only ``get()`` view of a CTkEntry, standing in for a StringVar.
+
+    Lets an entry keep its placeholder (which CustomTkinter drops for entries bound
+    to a textvariable) while the save path still calls ``.get()``.
+    """
+
+    def __init__(self, entry):
+        self._entry = entry
+
+    def get(self) -> str:
+        return self._entry.get()
 
 
 class AutomationEditor(ctk.CTkToplevel):
@@ -42,7 +67,13 @@ class AutomationEditor(ctk.CTkToplevel):
             self.overrideredirect(True)
         except Exception as exc:
             Logger.debug("AutomationEditor", "__init__ suppressed an error", exc=exc)
-        self.geometry("380x480")
+        # No OS titlebar to recolor. CTkToplevel.resizable() on Windows still
+        # schedules a caption-color pass that withdraws the window; a withdrawn
+        # Save button then reports a 1px box at the origin, so the fitted
+        # editor looks like it has a ~475px empty gap under the footer.
+        self._deactivate_windows_window_header_manipulation = True
+        self._editor_h = EDITOR_MAX_H
+        self.geometry(f"{EDITOR_W}x{EDITOR_MAX_H}")
         self.resizable(False, False)
         self.configure(fg_color=get_color("colors.accent.gold", "#C8AA6E"))
         
@@ -65,13 +96,16 @@ class AutomationEditor(ctk.CTkToplevel):
         self.after(10, self._center_on_parent)
 
         self._build_ui()
+        # #79: a borderless modal with a grab had no keyboard way out; Escape
+        # is Cancel (discard), like the header close button.
+        self.bind("<Escape>", lambda _e: (self._on_cancel(), "break")[1])
 
     def _center_on_parent(self):
         """Center the popup over the main window and enforce topmost z-order."""
         try:
             parent = self.master.winfo_toplevel()
             from ui.components.window_place import centre_on
-            centre_on(self, parent, 380, 480)
+            centre_on(self, parent, EDITOR_W, self._editor_h)
             try:
                 self.attributes("-topmost", True)
             except Exception as exc:
@@ -126,7 +160,7 @@ class AutomationEditor(ctk.CTkToplevel):
         self.outer_frame = ctk.CTkFrame(
             self,
             fg_color=get_color("colors.background.app", "#0A1428"),
-            border_width=1,
+            border_width=FRAME_W,
             border_color=get_color("colors.accent.gold", "#C8AA6E"),
             corner_radius=0
         )
@@ -134,7 +168,10 @@ class AutomationEditor(ctk.CTkToplevel):
 
         # ── Header ──
         header = ctk.CTkFrame(self.outer_frame, fg_color=get_color("colors.background.card", "#1E2328"), height=46, corner_radius=0)
-        header.pack(fill="x", padx=0, pady=0)
+        # Inset by the frame width so the header doesn't paint over the gold
+        # top edge: the frame reads as one rectangle, like the list windows (#56).
+        header.pack(fill="x", padx=FRAME_W, pady=(FRAME_W, 0))
+        self.header = header
         header.pack_propagate(False)
 
         ctk.CTkLabel(
@@ -157,16 +194,51 @@ class AutomationEditor(ctk.CTkToplevel):
 
         self._setup_drag(header)
 
+        # Footer is packed before the expanding body. On Windows a borderless
+        # toplevel stays at its default size until geometry is applied, and an
+        # expand-first body then consumes that size and unmaps the footer.
+        footer = ctk.CTkFrame(self.outer_frame, fg_color="transparent", height=50)
+        footer.pack(fill="x", side="bottom", padx=SPACING_MD, pady=(0, SPACING_MD))
+
+        ctk.CTkButton(
+            footer, text="Cancel", width=100, height=34,
+            font=get_font("body", "bold"),
+            fg_color=get_color("colors.background.card", "#1E2328"),
+            text_color=get_color("colors.text.primary"),
+            hover_color=get_color("colors.state.hover"),
+            border_width=1,
+            border_color=get_color("colors.border.subtle", "#3A4654"),
+            command=self._on_cancel,
+            cursor="hand2",
+        ).pack(side="right", padx=(SPACING_SM, 0))
+
+        ctk.CTkButton(
+            footer, text="Save", width=100, height=34,
+            font=get_font("body", "bold"),
+            fg_color=get_color("colors.accent.gold", "#C8AA6E"),
+            text_color="#0A1428",
+            hover_color="#A88B4A",
+            border_width=1,
+            border_color="#E0C98A",
+            command=self._on_save,
+            cursor="hand2",
+        ).pack(side="right")
+
         # ── Body ──
+        # corner_radius=0: CTkScrollableFrame insets its canvas by
+        # corner_radius + border_width on the left and top. On a transparent
+        # body that inset is invisible but pushed the cards ~5px inside the
+        # 12px edge the header title and Save/Cancel share, so Cancel
+        # overhung the cards (#80). With no radius the cards sit on that edge.
         self.body = ctk.CTkScrollableFrame(
-            self.outer_frame, fg_color="transparent",
+            self.outer_frame, fg_color="transparent", corner_radius=0,
             scrollbar_button_color=get_color("colors.text.disabled"),
             scrollbar_button_hover_color=get_color("colors.text.muted"),
         )
         autohide_scrollbar(self.body)
         self.body.pack(fill="both", expand=True, padx=SPACING_MD, pady=SPACING_MD)
 
-        # Common setting card for quick icon visibility on main page
+        # Common setting card: show this automation's quick icon on the Play tab
         self._build_common_show_icon()
 
         # Build form fields based on automation type
@@ -194,34 +266,51 @@ class AutomationEditor(ctk.CTkToplevel):
             ).pack(pady=SPACING_MD)
 
         self._balance_captions()
+        self._fit_to_content()
+        # Fonts and the scrollable frame report their real height only once
+        # the toplevel is mapped. Windows in particular returns the stretched
+        # canvas height from winfo_reqheight until then, which left the
+        # editor at the old 480px with the footer not at the bottom.
+        self.bind("<Map>", self._fit_on_map, add="+")
 
-        # ── Footer ──
-        footer = ctk.CTkFrame(self.outer_frame, fg_color="transparent", height=50)
-        footer.pack(fill="x", padx=SPACING_MD, pady=(0, SPACING_MD))
+    def _fit_on_map(self, _event=None):
+        """One more fit after the window is on screen and sizes are real."""
+        if getattr(self, "_fitted_on_map", False):
+            return
+        self._fitted_on_map = True
+        self._fit_to_content()
 
-        ctk.CTkButton(
-            footer, text="Cancel", width=100, height=34,
-            font=get_font("body", "bold"),
-            fg_color=get_color("colors.background.card", "#1E2328"),
-            text_color=get_color("colors.text.primary"),
-            hover_color=get_color("colors.state.hover"),
-            border_width=1,
-            border_color=get_color("colors.border.subtle", "#3A4654"),
-            command=self._on_cancel,
-            cursor="hand2",
-        ).pack(side="right", padx=(SPACING_SM, 0))
+    def _fit_to_content(self):
+        """Size the editor to its form instead of a fixed 380x480 (#66).
 
-        ctk.CTkButton(
-            footer, text="Save", width=100, height=34,
-            font=get_font("body", "bold"),
-            fg_color=get_color("colors.accent.gold", "#C8AA6E"),
-            text_color="#0A1428",
-            hover_color="#A88B4A",
-            border_width=1,
-            border_color="#E0C98A",
-            command=self._on_save,
-            cursor="hand2",
-        ).pack(side="right")
+        Short forms (Skip Stats, Auto Accept) left 70-150px of empty card
+        above Save/Cancel. The body's canvas is set to the content height and
+        the window follows it; past EDITOR_MAX_H the body keeps the overflow
+        and scrolls, so the footer is never squeezed out.
+
+        The canvas is collapsed before measuring. The editor opens at
+        EDITOR_MAX_H with the body packed to expand, and on Windows
+        ``winfo_reqheight`` of that already-stretched inner frame reports the
+        stretched height, so the window never shrinks and Save sits under a
+        tall empty region.
+        """
+        try:
+            ws = self._get_window_scaling() or 1.0
+            bs = self.body._get_widget_scaling() or 1.0
+            self.body.configure(height=1)
+            self.update_idletasks()
+            content = max(1, round(self.body.winfo_reqheight() / bs))
+            self.body.configure(height=content)
+            self.update_idletasks()
+            need = round(self.outer_frame.winfo_reqheight() / ws)
+            if need > EDITOR_MAX_H:
+                self.body.configure(height=max(1, content - (need - EDITOR_MAX_H)))
+                self.update_idletasks()
+                need = round(self.outer_frame.winfo_reqheight() / ws)
+            self._editor_h = max(EDITOR_MIN_H, min(EDITOR_MAX_H, need))
+            self.geometry(f"{EDITOR_W}x{self._editor_h}")
+        except Exception as exc:
+            Logger.debug("AutomationEditor", "_fit_to_content kept the default size", exc=exc)
 
     def _balance_captions(self):
         """Even out two-line captions so none ends on a one-word orphan.
@@ -269,7 +358,7 @@ class AutomationEditor(ctk.CTkToplevel):
     def _build_auto_accept(self):
         """Auto Accept settings form."""
         ctk.CTkLabel(
-            self.form, text="Accept Delay (Seconds)",
+            self.form, text="Accept Delay",
             font=get_font("body", "bold"), text_color=get_color("colors.text.primary")
         ).pack(anchor="w", pady=(0, 4))
 
@@ -303,34 +392,38 @@ class AutomationEditor(ctk.CTkToplevel):
         """Friend Auto-Join settings form."""
         self._vip_only_var = ctk.BooleanVar(value=bool(self.config.get("vip_invites_only", False)))
         
-        sw = ctk.CTkSwitch(
-            self.form, text="VIP Invites Only",
-            font=get_font("body", "bold"),
-            variable=self._vip_only_var,
-            progress_color=get_color("colors.accent.gold", "#C8AA6E")
+        self._toggle_row(self.form, "VIP Invites Only", self._vip_only_var).pack(
+            fill="x", pady=(0, 12)
         )
-        sw.pack(anchor="w", pady=(0, 12))
 
         ctk.CTkLabel(
-            self.form, text="VIP Invite List (Comma Separated)",
+            self.form, text="VIP Invite List",
             font=get_font("body", "bold"), text_color=get_color("colors.text.primary")
         ).pack(anchor="w", pady=(0, 4))
 
-        self._vip_list_var = ctk.StringVar(value=self.config.get("vip_invite_list", ""))
+        # No textvariable: CustomTkinter never draws placeholder_text on an entry
+        # bound to one, so the example hint would never show (#57). The saved list
+        # is inserted directly and read back through _EntryValue on save; get()
+        # returns "" while the placeholder is showing.
         entry = ctk.CTkEntry(
             self.form,
-            textvariable=self._vip_list_var,
             placeholder_text="e.g. Faker, Doublelift...",
+            placeholder_text_color=get_color("colors.text.muted"),
             font=get_font("body"),
             fg_color=get_color("colors.background.card"),
             text_color=get_color("colors.text.primary"),
             border_color=get_color("colors.border.subtle")
         )
+        saved_vips = str(self.config.get("vip_invite_list", "") or "")
+        if saved_vips:
+            entry.insert(0, saved_vips)
+        self._vip_list_entry = entry
+        self._vip_list_var = _EntryValue(entry)
         entry.pack(fill="x", pady=(0, 16))
 
         ctk.CTkLabel(
             self.form,
-            text="If VIP Invites Only is enabled, Auto-Join will only auto-accept lobby invites from summoners in your VIP list.",
+            text="With VIP Invites Only on, Auto-Join only accepts invites from these summoners. Separate names with commas.",
             font=get_font("caption"), text_color=get_color("colors.text.muted"),
             wraplength=FORM_WRAP, justify="left"
         ).pack(anchor="w")
@@ -490,14 +583,9 @@ class AutomationEditor(ctk.CTkToplevel):
         self._respect_hovers_var = ctk.BooleanVar(
             value=bool(self.config.get("auto_ban_respect_hovers", True))
         )
-        sw = ctk.CTkSwitch(
-            self.form,
-            text="Respect Teammate Hovers",
-            font=get_font("body", "bold"),
-            variable=self._respect_hovers_var,
-            progress_color=get_color("colors.accent.gold", "#C8AA6E"),
-        )
-        sw.pack(anchor="w", pady=(8, 0))
+        self._toggle_row(
+            self.form, "Respect Teammate Hovers", self._respect_hovers_var
+        ).pack(fill="x", pady=(8, 0))
         ctk.CTkLabel(
             self.form,
             text="Will not ban a champion if a teammate has hovered/selected it.",
@@ -516,8 +604,34 @@ class AutomationEditor(ctk.CTkToplevel):
         except Exception as exc:
             Logger.debug("AutomationEditor", "_open_ban_list_editor suppressed an error", exc=exc)
 
+    def _toggle_row(self, parent, text, variable):
+        """Label on the left, gold switch on the right (#55).
+
+        Every on/off row in the editor reads the same way as the Settings
+        rows: the setting's name first, its switch at the right edge. Clicking
+        the label flips the switch too, like a native switch's own text.
+        """
+        row = ctk.CTkFrame(parent, fg_color="transparent")
+        # The sidebar's own 32x16 LolToggle, not CTkSwitch (thin track and an
+        # oversized grey knob): the same setting looks the same in the editor
+        # as on the Auto tab (#67).
+        sw = LolToggle(row, variable=variable, bg_color=surface_color(parent))
+        sw.pack(side="right")
+        lbl = ctk.CTkLabel(
+            row, text=text,
+            font=get_font("body", "bold"),
+            text_color=get_color("colors.text.primary"),
+            anchor="w",
+            cursor="hand2",
+        )
+        lbl.pack(side="left", fill="x", expand=True)
+        bind_toggle_label(lbl, sw.toggle)
+        row.switch = sw
+        row.label = lbl
+        return row
+
     def _build_common_show_icon(self):
-        """Standard setting for enabling/disabling the mainpage quick access icon."""
+        """Show/hide this automation's quick on/off icon under Find Match (Play tab)."""
         card = ctk.CTkFrame(
             self.body,
             fg_color=get_color("colors.background.card", "#192230"),
@@ -534,23 +648,10 @@ class AutomationEditor(ctk.CTkToplevel):
         val = bool(self.config.get(config_key, True))
         self._show_icon_var = ctk.BooleanVar(value=val)
 
-        lbl = ctk.CTkLabel(
-            inner, text="Show Icon on Main Page",
-            font=get_font("body", "bold"),
-            text_color=get_color("colors.text.primary")
-        )
-        lbl.pack(side="left")
-
-        sw = ctk.CTkSwitch(
-            inner, text="",
-            variable=self._show_icon_var,
-            progress_color=get_color("colors.accent.gold", "#C8AA6E"),
-            width=40
-        )
-        sw.pack(side="right")
+        self._toggle_row(inner, "Show on Play Tab", self._show_icon_var).pack(fill="x")
 
         sub = ctk.CTkLabel(
-            card, text="Displays quick action toggle icon below 'Find Match' button on main page",
+            card, text="Adds a quick on/off icon under Find Match.",
             font=get_font("caption"),
             text_color=get_color("colors.text.muted"),
             wraplength=FORM_WRAP, justify="left",

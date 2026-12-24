@@ -1,7 +1,7 @@
 ; LeagueLoop Installer — NSIS Script (Cross-Platform Alternative)
 ; Install location and metadata
 !define APP_NAME "LeagueLoop"
-!define APP_VERSION "1-08-135-0153"
+!define APP_VERSION "2-12-353-0621"
 !define APP_PUBLISHER "Malcolm"
 !define APP_URL "https://github.com/Intrusive-Thots/LeagueLoop-Installer"
 
@@ -29,6 +29,7 @@ RequestExecutionLevel admin
 !insertmacro MUI_PAGE_LICENSE "LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_NAME}.exe"
 !insertmacro MUI_PAGE_FINISH
 
 ; Uninstall pages
@@ -85,7 +86,3 @@ Section "Uninstall"
     ; Remove installed files
     RMDir /r "$INSTDIR"
 SectionEnd
-
-; Auto-launch after installation
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_NAME}.exe"
-!insertmacro MUI_PAGE_FINISH
