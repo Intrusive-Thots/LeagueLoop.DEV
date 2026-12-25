@@ -195,5 +195,207 @@ class PulseTests(unittest.TestCase):
         self.assertEqual(len(PULSE_DIM_GOLD), 7)
 
 
+
+
+class FailedSwapAndRerollGuardTests(unittest.TestCase):
+    """ARAM-001: A failed bench swap must not trigger a false user-override
+    stand-down, and auto-reroll must not fire over a manual override or on
+    the same tick as a bench swap."""
+
+    def _make_bench_engine(self, act_results=None, auto_reroll=True):
+        from services.automation import AutomationEngine
+
+        eng = AutomationEngine.__new__(AutomationEngine)
+        eng.assets = Assets()
+        eng.config = _DictConfig({
+            "priority_picker": {"enabled": True, "list": ["Poppy", "Rammus", "Kassadin", "Teemo"]},
+            "aram_auto_reroll": auto_reroll,
+        })
+        eng._last_priority_swap = 0.0
+        eng._last_reroll_time = 0.0
+        eng._sniper_picked_id = 0
+        eng._sniper_swap_acquired = False
+        eng._sniper_overridden = False
+        eng._skin_equipped = True
+        eng.logs = []
+        eng.actions = []
+        results = list(act_results) if act_results is not None else [True]
+
+        def _act(method, endpoint, data=None, *, what="", **detail):
+            eng.actions.append((method, endpoint))
+            return results.pop(0) if results else True
+
+        eng._log = eng.logs.append
+        eng._act = _act
+        return eng
+
+    def test_failed_bench_swap_does_not_trigger_false_override(self):
+        # First swap (Poppy 78) fails with HTTP 500 -> False.
+        # Second swap (Rammus 33) succeeds -> True.
+        eng = self._make_bench_engine(act_results=[False, True], auto_reroll=False)
+
+        swapped = eng._perform_priority_sniper(session(17, [78, 33]), PRIORITY)
+        self.assertFalse(swapped)
+        self.assertEqual(eng._sniper_picked_id, 0)
+        self.assertFalse(eng._sniper_overridden)
+        self.assertTrue(eng._skin_equipped)
+
+        # Next tick after cooldown: Poppy is gone, Rammus is on bench.
+        # Sniper must still be active (not falsely stood down) and swap to Rammus.
+        eng._last_priority_swap = 0.0
+        swapped2 = eng._perform_priority_sniper(session(17, [33]), PRIORITY)
+        self.assertTrue(swapped2)
+        self.assertFalse(eng._sniper_overridden)
+        self.assertEqual(eng._sniper_picked_id, 33)
+        self.assertFalse(eng._skin_equipped)
+        self.assertEqual(
+            [ep for _, ep in eng.actions],
+            [
+                "/lol-champ-select/v1/session/bench/swap/78",
+                "/lol-champ-select/v1/session/bench/swap/33",
+            ],
+        )
+
+    def test_reroll_does_not_fire_on_same_tick_as_sniper_swap(self):
+        # Player starts with unranked champ 99; Teemo (rank 4, outside top 3) is on bench.
+        # Sniper swaps to Teemo; _maybe_reroll must NOT immediately reroll on the stale snapshot.
+        eng = self._make_bench_engine(act_results=[True], auto_reroll=True)
+        sess = {
+            "localPlayerCellId": 0,
+            "rerollsRemaining": 2,
+            "myTeam": [{"cellId": 0, "championId": 99}],
+            "benchChampions": [{"championId": 17}],
+        }
+        eng._handle_bench(sess, sess["myTeam"], sess["benchChampions"])
+        self.assertEqual(
+            [ep for _, ep in eng.actions],
+            ["/lol-champ-select/v1/session/bench/swap/17"],
+        )
+
+    def test_reroll_respects_sniper_override(self):
+        # Sniper swapped to Poppy (78); player manually swapped away to Teemo (17, outside top 3).
+        # Sniper stands down AND _maybe_reroll must NOT spend a reroll on Teemo.
+        eng = self._make_bench_engine(act_results=[True, True], auto_reroll=True)
+        sess = {
+            "localPlayerCellId": 0,
+            "rerollsRemaining": 2,
+            "myTeam": [{"cellId": 0, "championId": 17}],
+            "benchChampions": [{"championId": 78}],
+        }
+        # Tick 1: sniper swaps to Poppy.
+        eng._handle_bench(sess, sess["myTeam"], sess["benchChampions"])
+        self.assertEqual(len(eng.actions), 1)
+
+        # Tick 2 after cooldown: player overrode to Teemo; bench has only unranked champ 99
+        # (so bench no longer blocks reroll by itself).
+        eng._last_priority_swap = 0.0
+        sess2 = {
+            "localPlayerCellId": 0,
+            "rerollsRemaining": 2,
+            "myTeam": [{"cellId": 0, "championId": 17}],
+            "benchChampions": [{"championId": 99}],
+        }
+        eng._handle_bench(sess2, sess2["myTeam"], sess2["benchChampions"])
+        self.assertTrue(eng._sniper_overridden)
+        # Still only the single initial swap — no reroll fired.
+        self.assertEqual(len(eng.actions), 1)
+
+        # Calling _maybe_reroll directly while overridden is also a no-op.
+        eng._maybe_reroll(sess2, PRIORITY)
+        self.assertEqual(len(eng.actions), 1)
+
+
+class _DictConfig:
+    def __init__(self, data):
+        self._data = dict(data)
+        self.set_calls = []
+
+    def get(self, key, default=None):
+        return self._data.get(key, default)
+
+    def set(self, key, value):
+        self.set_calls.append((key, value))
+        self._data[key] = value
+
+
+class AutoSortOnExitTests(unittest.TestCase):
+    """ARAM-002: Auto-sort when ARAM Picker is OFF must only promote on match
+    start, must never demote an already higher-ranked champion, and must ignore
+    dodges."""
+
+    def _make_engine(self, priority_list, my_champ, bench_champs):
+        from services.automation import AutomationEngine
+
+        eng = AutomationEngine.__new__(AutomationEngine)
+        eng.paused = False
+        eng.config = _DictConfig({
+            "priority_picker": {"enabled": False, "list": list(priority_list)},
+        })
+        eng._tracked_champ_select_data = {
+            "my_champ": my_champ,
+            "bench": list(bench_champs),
+        }
+        eng._hovered_actions = set()
+        eng._locked_actions = set()
+        eng.stats_func = None
+        eng.logs = []
+        eng._log = eng.logs.append
+        return eng
+
+    def test_promotes_lower_ranked_champ_on_game_start(self):
+        eng = self._make_engine(
+            ["Poppy", "Rammus", "Kassadin", "Teemo"],
+            my_champ="Teemo",
+            bench_champs=["Rammus", "Kassadin"],
+        )
+        eng._handle_champ_select("GameStart", None)
+        self.assertEqual(
+            eng.config.get("priority_picker")["list"],
+            ["Poppy", "Teemo", "Rammus", "Kassadin"],
+        )
+        self.assertIsNone(eng._tracked_champ_select_data)
+
+    def test_promotes_unranked_champ_on_in_progress(self):
+        eng = self._make_engine(
+            ["Poppy", "Rammus", "Kassadin"],
+            my_champ="Teemo",
+            bench_champs=["Rammus"],
+        )
+        eng._handle_champ_select("InProgress", None)
+        self.assertEqual(
+            eng.config.get("priority_picker")["list"],
+            ["Poppy", "Teemo", "Rammus", "Kassadin"],
+        )
+
+    def test_does_not_demote_already_higher_ranked_champ(self):
+        eng = self._make_engine(
+            ["Poppy", "Rammus", "Kassadin", "Teemo"],
+            my_champ="Poppy",
+            bench_champs=["Kassadin", "Teemo"],
+        )
+        eng._handle_champ_select("GameStart", None)
+        self.assertEqual(
+            eng.config.get("priority_picker")["list"],
+            ["Poppy", "Rammus", "Kassadin", "Teemo"],
+        )
+        self.assertEqual(eng.config.set_calls, [])
+
+    def test_does_not_mutate_priority_list_on_dodge(self):
+        for dodge_phase in ("Matchmaking", "Lobby", "None"):
+            eng = self._make_engine(
+                ["Poppy", "Rammus", "Kassadin", "Teemo"],
+                my_champ="Teemo",
+                bench_champs=["Poppy"],
+            )
+            eng._handle_champ_select(dodge_phase, None)
+            self.assertEqual(
+                eng.config.get("priority_picker")["list"],
+                ["Poppy", "Rammus", "Kassadin", "Teemo"],
+                f"Dodge phase {dodge_phase!r} should not mutate priority list",
+            )
+            self.assertEqual(eng.config.set_calls, [])
+            self.assertIsNone(eng._tracked_champ_select_data)
+
+
 if __name__ == "__main__":
     unittest.main()

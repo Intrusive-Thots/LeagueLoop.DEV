@@ -841,24 +841,31 @@ class AutomationEngine:
     def _handle_champ_select(self, phase, session):
         if self.paused: return
         if phase != "ChampSelect":
-            # Champ select ended! If Auto-Pick was OFF, auto-sort ARAM priority list for starting match
+            # Champ select ended! If Auto-Pick was OFF and the match is actually
+            # starting (not a dodge back to Matchmaking/Lobby), promote the
+            # champion the player kept above any higher-ranked bench champions.
             tracked = getattr(self, "_tracked_champ_select_data", None)
             if tracked:
-                priority_cfg = self.config.get("priority_picker", {})
-                if not priority_cfg.get("enabled", False):
-                    my_champ = tracked.get("my_champ")
-                    bench_champs = tracked.get("bench", [])
-                    if my_champ and bench_champs:
-                        curr_list = list(priority_cfg.get("list", []))
-                        bench_indices = [curr_list.index(c) for c in bench_champs if c in curr_list]
-                        if bench_indices:
-                            min_bench_idx = min(bench_indices)
-                            if my_champ in curr_list:
-                                curr_list.remove(my_champ)
-                            curr_list.insert(min_bench_idx, my_champ)
-                            priority_cfg["list"] = curr_list
-                            self.config.set("priority_picker", priority_cfg)
-                            self._log(f"Auto-Sorted Priority: Promoted '{my_champ}' above bench champions.")
+                if phase in ("GameStart", "InProgress"):
+                    priority_cfg = dict(self.config.get("priority_picker", {}) or {})
+                    if not priority_cfg.get("enabled", False):
+                        my_champ = tracked.get("my_champ")
+                        bench_champs = tracked.get("bench", [])
+                        if my_champ and bench_champs:
+                            curr_list = list(priority_cfg.get("list", []))
+                            bench_indices = [curr_list.index(c) for c in bench_champs if c in curr_list]
+                            if bench_indices:
+                                min_bench_idx = min(bench_indices)
+                                my_idx = curr_list.index(my_champ) if my_champ in curr_list else None
+                                # Only promote when unranked or ranked below the best bench champ;
+                                # never demote a champion already ranked above the bench.
+                                if my_idx is None or my_idx > min_bench_idx:
+                                    if my_idx is not None:
+                                        curr_list.pop(my_idx)
+                                    curr_list.insert(min_bench_idx, my_champ)
+                                    priority_cfg["list"] = curr_list
+                                    self.config.set("priority_picker", priority_cfg)
+                                    self._log(f"Auto-Sorted Priority: Promoted '{my_champ}' above bench champions.")
                 self._tracked_champ_select_data = None
 
             self.setup_done = False
@@ -973,8 +980,9 @@ class AutomationEngine:
         priority_cfg = self.config.get("priority_picker", {}) or {}
         if bool(priority_cfg.get("enabled", False)):
             names = self._aram_priority_names()
-            self._perform_priority_sniper(session, names)
-            self._maybe_reroll(session, names)
+            swapped = self._perform_priority_sniper(session, names)
+            if not swapped and not self._sniper_overridden:
+                self._maybe_reroll(session, names)
             return
 
         # Picker off: remember what you chose and what was on the bench, so the
@@ -1718,6 +1726,8 @@ class AutomationEngine:
         """
         if not self.config.get("aram_auto_reroll", False):
             return
+        if getattr(self, "_sniper_overridden", False):
+            return
         if not priority_list:
             return
         if int(session.get("rerollsRemaining", 0) or 0) <= 0:
@@ -1767,10 +1777,10 @@ class AutomationEngine:
         acted and noticing that the champion changed to something we did not
         choose.
         """
-        if not priority_list: return
-        if self._sniper_overridden: return
+        if not priority_list: return False
+        if self._sniper_overridden: return False
         bench = session.get("benchChampions", [])
-        if not bench: return
+        if not bench: return False
 
         me = self._get_local_player(session)
         my_champ_id = me.get("championId", 0) if me else 0
@@ -1781,7 +1791,7 @@ class AutomationEngine:
             now = time.time()
             # Give the LCU state a moment to reflect our swap before assuming the user overrode it
             if now - self._last_priority_swap < PRIORITY_SWAP_COOLDOWN:
-                return
+                return False
             
             self._sniper_overridden = True
             self._log(
@@ -1793,7 +1803,7 @@ class AutomationEngine:
                 "Bench sniper stood down: the player overrode its pick.",
                 picked=self._sniper_picked_id, now=my_champ_id,
             )
-            return
+            return False
         
         # ⚡ Bolt: Fast-path priority sniper early-return optimization.
         # Instead of traversing the entire bench and evaluating every champion against a priority map,
@@ -1833,16 +1843,24 @@ class AutomationEngine:
         if best_bench_id != 0:
             now = time.time()
 
-            if now - self._last_priority_swap < PRIORITY_SWAP_COOLDOWN: return
+            if now - self._last_priority_swap < PRIORITY_SWAP_COOLDOWN: return False
             
             self._log(f"Sniper: Found {best_bench_champ}! Swapping...")
-            self._act("POST", f"/lol-champ-select/v1/session/bench/swap/{best_bench_id}",
-                      what=f"ARAM: swapped to {best_bench_champ} from the bench",
-                      champion_id=best_bench_id)
+            ok = self._act("POST", f"/lol-champ-select/v1/session/bench/swap/{best_bench_id}",
+                           what=f"ARAM: swapped to {best_bench_champ} from the bench",
+                           champion_id=best_bench_id)
             self._last_priority_swap = now
+            if not ok:
+                # Bench swap failed (e.g. HTTP 500 because a teammate took the
+                # champion first). Keep _sniper_picked_id unchanged so the next
+                # tick does not misinterpret our unchanged champion as a manual
+                # override and permanently stand down.
+                return False
             self._sniper_picked_id = best_bench_id
             # Reset skin flag so we re-equip for the new champion
             self._skin_equipped = False
+            return True
+        return False
 
     def leave_friend_lobby_and_cooldown(self, friend_name: Optional[str] = None) -> bool:
         """
