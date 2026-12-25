@@ -23,13 +23,15 @@ Prioritized, evidence-backed backlog from the end-to-end audit of the ARAM champ
 
 ### P1 — High-Impact Functional & Performance Improvements
 
-- [ ] **ARAM-003 (P1): `auto_add_position` ("Insert at Top" vs "Append to Bottom") is ignored by `aram_auto_add_played`**
+- [x] **ARAM-003 (P1): `auto_add_position` ("Insert at Top" vs "Append to Bottom") is ignored by `aram_auto_add_played`**
   - **Files:** `src/services/automation.py` (`_handle_end_of_game` L2176–2193), `src/ui/components/aram_list_window.py` (L249–270), `src/ui/components/automation_editor.py` (L521, L690)
   - **Root cause:** Both UI editors write `auto_add_position` (`"top"` or `"bottom"`), but `_handle_end_of_game` unconditionally calls `plist.append(played_name)` and mutates `priority_cfg`/`plist` in place.
+  - **Fix (Done 2026-12-25):** `_handle_end_of_game` now copies `priority_cfg` and its `list` before writing, inserts the played champion at index 0 when `auto_add_position` is `"top"` (case/whitespace-insensitive) and appends for `"bottom"`, missing, or invalid values, and skips champions already present under case/punctuation/display-name-insensitive matching. Verified by `AutoAddPositionTests` in `tests/test_aram_picker_control.py` and full pytest suite (1493 passed, 26 subtests passed).
 
-- [ ] **ARAM-004 (P1): Case-sensitive / punctuation-sensitive champion name matching across ARAM sniper, reroll, and auto-sort**
+- [x] **ARAM-004 (P1): Case-sensitive / punctuation-sensitive champion name matching across ARAM sniper, reroll, and auto-sort**
   - **Files:** `src/services/automation.py` (`_perform_priority_sniper` L1803–1830, `_maybe_reroll` L1731–1743, `_handle_champ_select` L850–861)
   - **Root cause:** `assets.get_champ_name(cid)` returns Data Dragon keys (e.g. `"Kaisa"`, `"LeeSin"`, `"MonkeyKing"`), whereas `priority_picker["list"]` may contain differently cased or punctuated names (e.g. `"Kai'Sa"`, `"Lee Sin"`). Exact string equality silently misses valid bench swaps and reroll checks.
+  - **Fix (Done 2026-12-25):** Added shared helper `src/services/champion_names.py` (`normalize_champion_name`, `champion_match_key`, `champion_names_match`, `find_champion_index`: lowercase, strip non-alphanumerics, fold Wukong/MonkeyKing, Nunu & Willump/Nunu, Renata Glasc/Renata) and used it in `_perform_priority_sniper`, `_maybe_reroll`, champ-select exit auto-sort, and `aram_auto_add_played`. Exit auto-sort moves the user's existing entry in place, preserving its spelling and avoiding duplicates. Verified by `ChampionNameMatchingTests` in `tests/test_aram_picker_control.py` and full pytest suite (1493 passed, 26 subtests passed).
 
 - [ ] **ARAM-005 (P1): Redundant Tk widget reconfigurations and event re-bindings on every champ-select tick in ARAM live highlights**
   - **Files:** `src/ui/components/aram_list_window.py` (`update_champ_select_state` L326–336), `src/ui/components/priority_grid.py` (`set_aram_champ_select_highlights` L630–638, `_apply_champ_select_highlights` L739–752, `_apply_cell_highlight` L683–737)

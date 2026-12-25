@@ -397,5 +397,313 @@ class AutoSortOnExitTests(unittest.TestCase):
             self.assertIsNone(eng._tracked_champ_select_data)
 
 
+class _NameAssets:
+    """Data Dragon keys, as the real AssetManager.get_champ_name returns."""
+
+    NAMES = {
+        38: "Kassadin", 78: "Poppy", 33: "Rammus", 17: "Teemo",
+        145: "Kaisa", 64: "LeeSin", 36: "DrMundo", 62: "MonkeyKing",
+        20: "Nunu", 888: "Renata", 4: "TwistedFate", 99: "Garen",
+    }
+
+    def get_champ_name(self, cid):
+        return self.NAMES.get(cid, str(cid))
+
+
+class _EogResponse:
+    status_code = 200
+
+    def __init__(self, payload):
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+class _EogLcu:
+    def __init__(self, champ_id, game_id=4242):
+        self.champ_id = champ_id
+        self.game_id = game_id
+        self.calls = []
+
+    def request(self, method, endpoint, *args, **kwargs):
+        self.calls.append((method, endpoint))
+        if endpoint == "/lol-end-of-game/v1/eog-stats-block":
+            return _EogResponse({
+                "gameId": self.game_id,
+                "localPlayer": {"championId": self.champ_id, "puuid": "me", "stats": {}},
+                "teams": [],
+            })
+        return None
+
+
+class AutoAddPositionTests(unittest.TestCase):
+    """ARAM-003: aram_auto_add_played must honor auto_add_position ("top" /
+    "bottom") and must not mutate the live config dict/list in place."""
+
+    def _make_engine(self, priority_list, played_id=17, **extra):
+        from services.automation import AutomationEngine
+
+        cfg = {
+            "aram_auto_add_played": True,
+            "auto_honor_enabled": False,
+            "skip_stats_enabled": True,
+            "priority_picker": {"enabled": True, "list": list(priority_list)},
+        }
+        cfg.update(extra)
+        eng = AutomationEngine.__new__(AutomationEngine)
+        eng.config = _DictConfig(cfg)
+        eng.assets = _NameAssets()
+        eng.lcu = _EogLcu(played_id)
+        eng.db = None
+        eng._honor_handled = False
+        eng.logs = []
+        eng._log = eng.logs.append
+        return eng
+
+    def _run(self, eng):
+        eng._handle_end_of_game("EndOfGame")
+        return eng.config.get("priority_picker")["list"]
+
+    def test_top_inserts_at_index_zero(self):
+        eng = self._make_engine(["Poppy", "Rammus"], played_id=17, auto_add_position="top")
+        self.assertEqual(self._run(eng), ["Teemo", "Poppy", "Rammus"])
+
+    def test_bottom_appends(self):
+        eng = self._make_engine(["Poppy", "Rammus"], played_id=17, auto_add_position="bottom")
+        self.assertEqual(self._run(eng), ["Poppy", "Rammus", "Teemo"])
+
+    def test_missing_position_defaults_to_bottom(self):
+        eng = self._make_engine(["Poppy", "Rammus"], played_id=17)
+        self.assertNotIn("auto_add_position", eng.config._data)
+        self.assertEqual(self._run(eng), ["Poppy", "Rammus", "Teemo"])
+
+    def test_invalid_position_defaults_to_bottom(self):
+        for bad in ("middle", "", None, 3):
+            eng = self._make_engine(["Poppy"], played_id=17, auto_add_position=bad)
+            self.assertEqual(self._run(eng), ["Poppy", "Teemo"], repr(bad))
+
+    def test_top_is_case_insensitive(self):
+        eng = self._make_engine(["Poppy"], played_id=17, auto_add_position=" Top ")
+        self.assertEqual(self._run(eng), ["Teemo", "Poppy"])
+
+    def test_top_into_empty_list(self):
+        eng = self._make_engine([], played_id=17, auto_add_position="top")
+        self.assertEqual(self._run(eng), ["Teemo"])
+
+    def test_does_not_mutate_original_config_in_place(self):
+        for pos in ("top", "bottom"):
+            eng = self._make_engine(["Poppy", "Rammus"], played_id=17, auto_add_position=pos)
+            original_cfg = eng.config.get("priority_picker")
+            original_list = original_cfg["list"]
+            self._run(eng)
+            self.assertEqual(original_list, ["Poppy", "Rammus"], pos)
+            self.assertEqual(original_cfg["list"], ["Poppy", "Rammus"], pos)
+            self.assertIsNot(eng.config.get("priority_picker"), original_cfg, pos)
+            self.assertEqual(len(eng.config.set_calls), 1, pos)
+
+    def test_skips_already_present_champion(self):
+        eng = self._make_engine(["Poppy", "Teemo"], played_id=17, auto_add_position="top")
+        self.assertEqual(self._run(eng), ["Poppy", "Teemo"])
+        self.assertEqual(eng.config.set_calls, [])
+
+    def test_skips_differently_cased_or_punctuated_match(self):
+        cases = [
+            (17, ["teemo"]),
+            (145, ["Kai'Sa"]),
+            (145, ["kai sa"]),
+            (64, ["Lee Sin"]),
+            (36, ["Dr. Mundo"]),
+            (62, ["Wukong"]),
+            (20, ["Nunu & Willump"]),
+            (888, ["Renata Glasc"]),
+            (4, ["Twisted Fate"]),
+        ]
+        for cid, plist in cases:
+            for pos in ("top", "bottom"):
+                eng = self._make_engine(plist, played_id=cid, auto_add_position=pos)
+                self.assertEqual(self._run(eng), plist, (cid, plist, pos))
+                self.assertEqual(eng.config.set_calls, [], (cid, plist, pos))
+
+    def test_disabled_auto_add_does_nothing(self):
+        eng = self._make_engine(["Poppy"], played_id=17, aram_auto_add_played=False,
+                                auto_add_position="top")
+        self.assertEqual(self._run(eng), ["Poppy"])
+        self.assertEqual(eng.config.set_calls, [])
+
+
+class ChampionNameMatchingTests(unittest.TestCase):
+    """ARAM-004: priority list entries match regardless of case, spaces,
+    punctuation, or Data Dragon key vs display name."""
+
+    def test_helper_normalizes_special_names(self):
+        from services.champion_names import champion_names_match, find_champion_index
+
+        pairs = [
+            ("Kaisa", "Kai'Sa"), ("Kaisa", "Kai\u2019Sa"), ("LeeSin", "Lee Sin"),
+            ("DrMundo", "Dr. Mundo"), ("MonkeyKing", "Wukong"),
+            ("Nunu", "Nunu & Willump"), ("Renata", "Renata Glasc"),
+            ("Chogath", "Cho'Gath"), ("KogMaw", "Kog'Maw"), ("Khazix", "Kha'Zix"),
+            ("Velkoz", "Vel'Koz"), ("Belveth", "Bel'Veth"), ("KSante", "K'Sante"),
+            ("RekSai", "Rek'Sai"), ("JarvanIV", "Jarvan IV"), ("MasterYi", "Master Yi"),
+            ("MissFortune", "Miss Fortune"), ("TahmKench", "Tahm Kench"),
+            ("TwistedFate", "Twisted Fate"), ("XinZhao", "Xin Zhao"),
+            ("AurelionSol", "Aurelion Sol"), ("Leblanc", "LeBlanc"),
+            ("Teemo", "TEEMO"),
+        ]
+        for key, display in pairs:
+            self.assertTrue(champion_names_match(key, display), (key, display))
+            self.assertTrue(champion_names_match(display, key), (key, display))
+        self.assertFalse(champion_names_match("Kaisa", "Kassadin"))
+        self.assertFalse(champion_names_match("", ""))
+        self.assertFalse(champion_names_match(None, "Poppy"))
+        self.assertEqual(find_champion_index(["Poppy", "Kai'Sa"], "Kaisa"), 1)
+        self.assertIsNone(find_champion_index(["Poppy"], "Kaisa"))
+
+    def _sniper_engine(self):
+        from services.automation import AutomationEngine
+
+        eng = Engine()
+        eng.assets = _NameAssets()
+        return eng
+
+    def test_sniper_matches_display_names_on_bench(self):
+        eng = self._sniper_engine()
+        # Bench: Kaisa (145), LeeSin (64). List uses display names.
+        eng._perform(session(17, [64, 145]), ["Kai'Sa", "Lee Sin", "Teemo"])
+        self.assertEqual(eng.swaps, [145])
+
+    def test_sniper_matches_wukong_alias(self):
+        eng = self._sniper_engine()
+        eng._perform(session(17, [62]), ["Wukong", "Teemo"])
+        self.assertEqual(eng.swaps, [62])
+
+    def test_sniper_recognizes_current_champion_by_display_name(self):
+        """Holding Kai'Sa (rank 1, spelled as display name) must not swap down
+        to Lee Sin (rank 2) just because the names are spelled differently."""
+        eng = self._sniper_engine()
+        eng._perform(session(145, [64]), ["Kai'Sa", "Lee Sin", "Teemo"])
+        self.assertEqual(eng.swaps, [])
+
+    def test_sniper_still_swaps_up_with_display_name_current(self):
+        eng = self._sniper_engine()
+        eng._perform(session(64, [145]), ["Kai'Sa", "Lee Sin"])
+        self.assertEqual(eng.swaps, [145])
+
+    def _reroll_engine(self, plist):
+        from services.automation import AutomationEngine
+
+        eng = AutomationEngine.__new__(AutomationEngine)
+        eng.assets = _NameAssets()
+        eng.config = _DictConfig({"aram_auto_reroll": True})
+        eng._sniper_overridden = False
+        eng._last_reroll_time = 0.0
+        eng.logs = []
+        eng.actions = []
+        eng._log = eng.logs.append
+
+        def _act(method, endpoint, data=None, *, what="", **detail):
+            eng.actions.append(endpoint)
+            return True
+
+        eng._act = _act
+        eng.plist = plist
+        return eng
+
+    def _reroll_session(self, my_champ, bench=()):
+        return {
+            "localPlayerCellId": 0,
+            "rerollsRemaining": 2,
+            "myTeam": [{"cellId": 0, "championId": my_champ}],
+            "benchChampions": [{"championId": c} for c in bench],
+        }
+
+    def test_reroll_keeps_top3_champion_spelled_differently(self):
+        for my_champ, plist in [
+            (145, ["Kai'Sa", "Poppy", "Rammus", "Teemo"]),
+            (36, ["Poppy", "Dr. Mundo", "Rammus"]),
+            (62, ["Poppy", "Rammus", "Wukong"]),
+            (20, ["Nunu & Willump", "Poppy", "Rammus"]),
+        ]:
+            eng = self._reroll_engine(plist)
+            eng._maybe_reroll(self._reroll_session(my_champ), plist)
+            self.assertEqual(eng.actions, [], (my_champ, plist))
+
+    def test_reroll_defers_when_bench_has_acceptable_display_name(self):
+        plist = ["Kai'Sa", "Poppy", "Rammus", "Teemo"]
+        eng = self._reroll_engine(plist)
+        eng._maybe_reroll(self._reroll_session(99, bench=[145]), plist)
+        self.assertEqual(eng.actions, [])
+
+    def test_reroll_still_fires_for_unwanted_champion(self):
+        plist = ["Kai'Sa", "Poppy", "Rammus", "Teemo"]
+        eng = self._reroll_engine(plist)
+        eng._maybe_reroll(self._reroll_session(99, bench=[17]), plist)
+        self.assertEqual(eng.actions, ["/lol-champ-select/v1/session/my-selection/reroll"])
+
+    def _sort_engine(self, priority_list, my_champ, bench_champs):
+        from services.automation import AutomationEngine
+
+        eng = AutomationEngine.__new__(AutomationEngine)
+        eng.paused = False
+        eng.config = _DictConfig({
+            "priority_picker": {"enabled": False, "list": list(priority_list)},
+        })
+        eng._tracked_champ_select_data = {"my_champ": my_champ, "bench": list(bench_champs)}
+        eng._hovered_actions = set()
+        eng._locked_actions = set()
+        eng.stats_func = None
+        eng.logs = []
+        eng._log = eng.logs.append
+        return eng
+
+    def test_exit_sort_does_not_duplicate_display_name_entry(self):
+        # Held Kaisa ranked below bench LeeSin; list spells both as display names.
+        eng = self._sort_engine(
+            ["Poppy", "Lee Sin", "Rammus", "Kai'Sa"],
+            my_champ="Kaisa",
+            bench_champs=["LeeSin"],
+        )
+        eng._handle_champ_select("GameStart", None)
+        self.assertEqual(
+            eng.config.get("priority_picker")["list"],
+            ["Poppy", "Kai'Sa", "Lee Sin", "Rammus"],
+        )
+
+    def test_exit_sort_does_not_demote_display_name_entry(self):
+        eng = self._sort_engine(
+            ["Kai'Sa", "Poppy", "Lee Sin"],
+            my_champ="Kaisa",
+            bench_champs=["LeeSin"],
+        )
+        eng._handle_champ_select("GameStart", None)
+        self.assertEqual(eng.config.get("priority_picker")["list"], ["Kai'Sa", "Poppy", "Lee Sin"])
+        self.assertEqual(eng.config.set_calls, [])
+
+    def test_exit_sort_promotes_unranked_champ_above_display_name_bench(self):
+        eng = self._sort_engine(
+            ["Poppy", "Dr. Mundo", "Rammus"],
+            my_champ="Teemo",
+            bench_champs=["DrMundo"],
+        )
+        eng._handle_champ_select("InProgress", None)
+        self.assertEqual(
+            eng.config.get("priority_picker")["list"],
+            ["Poppy", "Teemo", "Dr. Mundo", "Rammus"],
+        )
+
+    def test_exit_sort_wukong_alias_no_duplicate(self):
+        eng = self._sort_engine(
+            ["Poppy", "Lee Sin", "Wukong"],
+            my_champ="MonkeyKing",
+            bench_champs=["LeeSin"],
+        )
+        eng._handle_champ_select("GameStart", None)
+        self.assertEqual(
+            eng.config.get("priority_picker")["list"],
+            ["Poppy", "Wukong", "Lee Sin"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
