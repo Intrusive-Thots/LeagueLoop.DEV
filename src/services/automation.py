@@ -885,6 +885,9 @@ class AutomationEngine:
             self._chat_warden_warned = False  # Item #166: Reset so toxicity is re-checked next game
             self._bravery_pick_id = 0
             self._last_champ_id = 0
+            # ARAM-006: forget which champ-select icons were preloaded so the
+            # next draft preloads its own team/bench again.
+            self._cs_preloaded_champ_ids = frozenset()
             # A stand-down lasts one champ select, not forever.
             self._sniper_picked_id = 0
             self._sniper_swap_acquired = False
@@ -929,7 +932,14 @@ class AutomationEngine:
             if cid:
                 cs_champ_keys.append(cid)
         if cs_champ_keys:
-            self.assets.preload_champion_icons(cs_champ_keys)
+            # ARAM-006: champ-select ticks repeat the same team/bench for long
+            # stretches. Only preload when an ID appears that has not been
+            # preloaded yet in this champ select.
+            cs_champ_ids = frozenset(cs_champ_keys)
+            preloaded = getattr(self, "_cs_preloaded_champ_ids", frozenset())
+            if not cs_champ_ids <= preloaded:
+                self.assets.preload_champion_icons(list(cs_champ_ids - preloaded))
+                self._cs_preloaded_champ_ids = preloaded | cs_champ_ids
 
         sf2 = self.stats_func
         if sf2 is not None:

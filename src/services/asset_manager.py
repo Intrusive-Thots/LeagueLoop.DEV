@@ -3384,19 +3384,32 @@ class AssetManager:
         """Pre-downloads and caches champion icons asynchronously in worker threads during champ select roll phase."""
         if not champ_keys:
             return
-        # Item #128: Check & trigger disk cache auto-prune on champ select asset pre-fetches
-        self.check_auto_prune_disk_cache()
 
-        unique_keys = set(champ_keys)
-        for key in unique_keys:
+        # Work out what actually needs fetching first. When every requested
+        # icon is already in memory (or nothing resolves), skip the disk-cache
+        # prune check and the queue lock entirely (ARAM-006).
+        pending = []
+        seen = set()
+        for key in set(champ_keys):
             if not key:
                 continue
             resolved_key = self._resolve_champion_key(key)
             if not resolved_key or _coerce_numeric_id(resolved_key) is not None:
                 continue
+            if resolved_key in seen:
+                continue
+            seen.add(resolved_key)
             cache_key = f"champion_{resolved_key}_{size[0]}x{size[1]}"
             if cache_key in self.icons:
                 continue
+            pending.append(resolved_key)
+        if not pending:
+            return
+
+        # Item #128: Check & trigger disk cache auto-prune on champ select asset pre-fetches
+        self.check_auto_prune_disk_cache()
+
+        for resolved_key in pending:
             def _preload_task(k=resolved_key):
                 self.get_icon("champion", k, size=size)
             with self._lock:

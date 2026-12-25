@@ -18,6 +18,7 @@ from ui.components.toast import ToastManager
 from core.constants import SPACING_SM, SPACING_MD
 from utils.smooth_scroll import apply_smooth_scroll
 from utils.logger import Logger
+from services.champion_names import champion_match_key
 
 ICON_SIZE = 48  # was 40: portraits must be recognisable at a glance in champ select
 ICONS_PER_ROW = 4
@@ -623,21 +624,49 @@ class PriorityIconGrid(ctk.CTkFrame):
     # ───────────── ARAM Champ Select Live Highlights ─────────────
     @staticmethod
     def _norm_name(name):
+        """Champion identity key for live highlights.
+
+        Champ select passes Data Dragon keys ("Kaisa", "MonkeyKing", "Nunu",
+        "Renata") while the saved ARAM list may hold display names ("Kai'Sa",
+        "Wukong", "Nunu & Willump", "Renata Glasc"). Use the shared ARAM
+        matcher so both spellings highlight the same tile.
+        """
         if not name:
             return ""
-        return str(name).strip().lower().translate(_CLEAN_TRANS)
+        return champion_match_key(name)
+
+    @classmethod
+    def _norm_name_set(cls, names):
+        if not names:
+            return set()
+        if isinstance(names, str):
+            names = [names]
+        return {k for k in (cls._norm_name(n) for n in names if n) if k}
 
     def set_aram_champ_select_highlights(self, bench_names=None, my_champ_name=None, team_names=None):
         """Highlight champions currently on bench, selected by user, or selected by teammates."""
         if self.list_kind != "aram":
             return
-        self._aram_bench_names = {self._norm_name(n) for n in (bench_names or []) if n}
-        self._aram_my_name = self._norm_name(my_champ_name) if my_champ_name else None
-        self._aram_team_names = {self._norm_name(n) for n in (team_names or []) if n}
+        bench = self._norm_name_set(bench_names)
+        me = (self._norm_name(my_champ_name) or None) if my_champ_name else None
+        team = self._norm_name_set(team_names)
+        # ARAM-005: unchanged snapshot -> no cell work. Cells built later by a
+        # grid rebuild pick up the stored state in _create_grid_cell.
+        if (
+            bench == self._aram_bench_names
+            and me == self._aram_my_name
+            and team == self._aram_team_names
+        ):
+            return
+        self._aram_bench_names = bench
+        self._aram_my_name = me
+        self._aram_team_names = team
         self._apply_champ_select_highlights()
 
     def clear_aram_champ_select_highlights(self):
         """Clear all champion select availability highlights."""
+        if not self._aram_bench_names and self._aram_my_name is None and not self._aram_team_names:
+            return
         self._aram_bench_names = set()
         self._aram_my_name = None
         self._aram_team_names = set()
@@ -682,6 +711,21 @@ class PriorityIconGrid(ctk.CTkFrame):
 
     def _apply_cell_highlight(self, cell, lbl, idx, name):
         info = self._get_champ_highlight_info(name)
+        kind = info[0] if info else None
+        # ARAM-005: per-cell diff. A cell that already shows this highlight
+        # kind (same index and champion, so its badge bindings still point at
+        # the right cell) needs no reconfigure and no re-binding. Rebuilt
+        # cells are new widgets without _hl_applied, so they always apply.
+        if (
+            getattr(cell, "_hl_applied", False)
+            and getattr(cell, "_highlight_kind", None) == kind
+            and getattr(cell, "_hl_applied_idx", None) == idx
+            and getattr(cell, "_hl_applied_name", None) == name
+        ):
+            return
+        cell._hl_applied = True
+        cell._hl_applied_idx = idx
+        cell._hl_applied_name = name
         if info:
             kind, border_col, bg_col, text, fg_col, bg_badge, tip_text = info
             cell._highlight_kind = kind
@@ -714,13 +758,17 @@ class PriorityIconGrid(ctk.CTkFrame):
                     fg_color=bg_badge,
                 )
             badge.place(relx=0.5, rely=1.0, anchor="s", y=-2)
-            hb = get_color("colors.accent.gold", "#C8AA6E")
-            nb = get_color("colors.border.subtle")
-            badge.bind("<Enter>", lambda e, n=name, i=idx, c=cell, b=hb: self._on_cell_enter(e, n, i, c, b))
-            badge.bind("<Leave>", lambda e, c=cell, b=nb: self._on_cell_leave(e, c, b))
-            badge.bind("<ButtonPress-1>", lambda e=None, i=idx, l=lbl, c=cell: self._on_drag_start(e, i, l, c))
-            badge.bind("<B1-Motion>", self._on_drag_motion)
-            badge.bind("<ButtonRelease-1>", self._on_drag_release)
+            # Bind once per badge; re-bind only if this badge now belongs to a
+            # different index/champion (its handlers close over idx and name).
+            if getattr(badge, "_cs_bound_for", None) != (idx, name):
+                hb = get_color("colors.accent.gold", "#C8AA6E")
+                nb = get_color("colors.border.subtle")
+                badge.bind("<Enter>", lambda e, n=name, i=idx, c=cell, b=hb: self._on_cell_enter(e, n, i, c, b))
+                badge.bind("<Leave>", lambda e, c=cell, b=nb: self._on_cell_leave(e, c, b))
+                badge.bind("<ButtonPress-1>", lambda e=None, i=idx, l=lbl, c=cell: self._on_drag_start(e, i, l, c))
+                badge.bind("<B1-Motion>", self._on_drag_motion)
+                badge.bind("<ButtonRelease-1>", self._on_drag_release)
+                badge._cs_bound_for = (idx, name)
         else:
             cell._highlight_kind = None
             cell._highlight_color = None
