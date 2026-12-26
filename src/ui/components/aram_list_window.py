@@ -323,13 +323,37 @@ class AramListWindow(ctk.CTkToplevel):
         if hasattr(self, "cs_legend_frame") and self.cs_legend_frame.winfo_viewable():
             self.cs_legend_frame.pack_forget()
 
+    @staticmethod
+    def _champ_select_snapshot(bench_names, my_name, team_names):
+        """Comparable (bench, me, team) snapshot: champion identity keys
+        (case/punctuation/display-name insensitive, same matching the grid
+        uses for highlights), order-independent, as frozensets."""
+        from services.champion_names import champion_match_key
+
+        def _keys(names):
+            if isinstance(names, str):
+                names = [names]
+            return frozenset(k for k in (champion_match_key(n) for n in (names or []) if n) if k)
+
+        me = champion_match_key(my_name) if my_name else ""
+        return (_keys(bench_names), me or None, _keys(team_names))
+
     @classmethod
     def update_champ_select_state(cls, bench_names, my_name, team_names):
+        prev = cls._last_aram_champ_select_state
         cls._last_aram_champ_select_state = {
             "bench": bench_names or [],
             "me": my_name,
             "team": team_names or [],
         }
+        # ARAM-005: champ select ticks arrive repeatedly with the same
+        # bench/me/team. Re-applying an unchanged snapshot reconfigured every
+        # grid cell and re-bound every badge, so skip it. Newly opened windows
+        # and rebuilt grids apply the cached state themselves.
+        if isinstance(prev, dict) and cls._champ_select_snapshot(
+            prev.get("bench"), prev.get("me"), prev.get("team")
+        ) == cls._champ_select_snapshot(bench_names, my_name, team_names):
+            return
         if cls._instance is not None and cls._instance.winfo_exists():
             try:
                 cls._instance._apply_live_champ_select_state()
@@ -338,6 +362,9 @@ class AramListWindow(ctk.CTkToplevel):
 
     @classmethod
     def clear_champ_select_state(cls):
+        # Already cleared (e.g. repeated non-ARAM lobby ticks): nothing to undo.
+        if cls._last_aram_champ_select_state is None:
+            return
         cls._last_aram_champ_select_state = None
         if cls._instance is not None and cls._instance.winfo_exists():
             try:

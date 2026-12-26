@@ -17,6 +17,7 @@ import psutil
 from .api_handler import LCUClient  # type: ignore
 from .asset_manager import AssetManager, ConfigManager  # type: ignore
 from services.draft.priority_engine import PriorityEngine
+from services.champion_names import champion_match_key, find_champion_index
 from services import friend_presence
 from services.draft.timer import phase_time_left_ms
 from utils.logger import Logger  # type: ignore
@@ -841,24 +842,41 @@ class AutomationEngine:
     def _handle_champ_select(self, phase, session):
         if self.paused: return
         if phase != "ChampSelect":
-            # Champ select ended! If Auto-Pick was OFF, auto-sort ARAM priority list for starting match
+            # Champ select ended! If Auto-Pick was OFF and the match is actually
+            # starting (not a dodge back to Matchmaking/Lobby), promote the
+            # champion the player kept above any higher-ranked bench champions.
             tracked = getattr(self, "_tracked_champ_select_data", None)
             if tracked:
-                priority_cfg = self.config.get("priority_picker", {})
-                if not priority_cfg.get("enabled", False):
-                    my_champ = tracked.get("my_champ")
-                    bench_champs = tracked.get("bench", [])
-                    if my_champ and bench_champs:
-                        curr_list = list(priority_cfg.get("list", []))
-                        bench_indices = [curr_list.index(c) for c in bench_champs if c in curr_list]
-                        if bench_indices:
-                            min_bench_idx = min(bench_indices)
-                            if my_champ in curr_list:
-                                curr_list.remove(my_champ)
-                            curr_list.insert(min_bench_idx, my_champ)
-                            priority_cfg["list"] = curr_list
-                            self.config.set("priority_picker", priority_cfg)
-                            self._log(f"Auto-Sorted Priority: Promoted '{my_champ}' above bench champions.")
+                if phase in ("GameStart", "InProgress"):
+                    priority_cfg = dict(self.config.get("priority_picker", {}) or {})
+                    if not priority_cfg.get("enabled", False):
+                        my_champ = tracked.get("my_champ")
+                        bench_champs = tracked.get("bench", [])
+                        if my_champ and bench_champs:
+                            raw_list = priority_cfg.get("list", [])
+                            curr_list = list(raw_list) if isinstance(raw_list, list) else []
+                            # Match case/punctuation/display-name insensitively:
+                            # the tracked names are Data Dragon keys ("Kaisa")
+                            # while the saved list may say "Kai'Sa".
+                            bench_indices = [
+                                idx for idx in (find_champion_index(curr_list, c) for c in bench_champs)
+                                if idx is not None
+                            ]
+                            if bench_indices:
+                                min_bench_idx = min(bench_indices)
+                                my_idx = find_champion_index(curr_list, my_champ)
+                                # Only promote when unranked or ranked below the best bench champ;
+                                # never demote a champion already ranked above the bench.
+                                if my_idx is None or my_idx > min_bench_idx:
+                                    if my_idx is not None:
+                                        # Keep the user's own spelling of the entry.
+                                        entry = curr_list.pop(my_idx)
+                                    else:
+                                        entry = my_champ
+                                    curr_list.insert(min_bench_idx, entry)
+                                    priority_cfg["list"] = curr_list
+                                    self.config.set("priority_picker", priority_cfg)
+                                    self._log(f"Auto-Sorted Priority: Promoted '{my_champ}' above bench champions.")
                 self._tracked_champ_select_data = None
 
             self.setup_done = False
@@ -867,6 +885,9 @@ class AutomationEngine:
             self._chat_warden_warned = False  # Item #166: Reset so toxicity is re-checked next game
             self._bravery_pick_id = 0
             self._last_champ_id = 0
+            # ARAM-006: forget which champ-select icons were preloaded so the
+            # next draft preloads its own team/bench again.
+            self._cs_preloaded_champ_ids = frozenset()
             # A stand-down lasts one champ select, not forever.
             self._sniper_picked_id = 0
             self._sniper_swap_acquired = False
@@ -911,7 +932,14 @@ class AutomationEngine:
             if cid:
                 cs_champ_keys.append(cid)
         if cs_champ_keys:
-            self.assets.preload_champion_icons(cs_champ_keys)
+            # ARAM-006: champ-select ticks repeat the same team/bench for long
+            # stretches. Only preload when an ID appears that has not been
+            # preloaded yet in this champ select.
+            cs_champ_ids = frozenset(cs_champ_keys)
+            preloaded = getattr(self, "_cs_preloaded_champ_ids", frozenset())
+            if not cs_champ_ids <= preloaded:
+                self.assets.preload_champion_icons(list(cs_champ_ids - preloaded))
+                self._cs_preloaded_champ_ids = preloaded | cs_champ_ids
 
         sf2 = self.stats_func
         if sf2 is not None:
@@ -973,8 +1001,9 @@ class AutomationEngine:
         priority_cfg = self.config.get("priority_picker", {}) or {}
         if bool(priority_cfg.get("enabled", False)):
             names = self._aram_priority_names()
-            self._perform_priority_sniper(session, names)
-            self._maybe_reroll(session, names)
+            swapped = self._perform_priority_sniper(session, names)
+            if not swapped and not self._sniper_overridden:
+                self._maybe_reroll(session, names)
             return
 
         # Picker off: remember what you chose and what was on the bench, so the
@@ -1718,6 +1747,8 @@ class AutomationEngine:
         """
         if not self.config.get("aram_auto_reroll", False):
             return
+        if getattr(self, "_sniper_overridden", False):
+            return
         if not priority_list:
             return
         if int(session.get("rerollsRemaining", 0) or 0) <= 0:
@@ -1730,16 +1761,18 @@ class AutomationEngine:
 
         my_name = self.assets.get_champ_name(my_champ_id) or ""
         acceptable = priority_list[: self.REROLL_ACCEPTABLE_RANK]
-        if my_name in acceptable:
+        acceptable_keys = {k for k in (champion_match_key(n) for n in acceptable) if k}
+        my_key = champion_match_key(my_name)
+        if my_key and my_key in acceptable_keys:
             return
 
         # A swap is free and a reroll is not; if the bench already holds
         # something acceptable, let the sniper take it instead.
-        bench_names = {
-            self.assets.get_champ_name(c.get("championId"))
+        bench_keys = {
+            champion_match_key(self.assets.get_champ_name(c.get("championId")))
             for c in session.get("benchChampions", []) or []
         }
-        if bench_names & set(acceptable):
+        if bench_keys & acceptable_keys:
             return
 
         now = time.time()
@@ -1767,10 +1800,10 @@ class AutomationEngine:
         acted and noticing that the champion changed to something we did not
         choose.
         """
-        if not priority_list: return
-        if self._sniper_overridden: return
+        if not priority_list: return False
+        if self._sniper_overridden: return False
         bench = session.get("benchChampions", [])
-        if not bench: return
+        if not bench: return False
 
         me = self._get_local_player(session)
         my_champ_id = me.get("championId", 0) if me else 0
@@ -1781,7 +1814,7 @@ class AutomationEngine:
             now = time.time()
             # Give the LCU state a moment to reflect our swap before assuming the user overrode it
             if now - self._last_priority_swap < PRIORITY_SWAP_COOLDOWN:
-                return
+                return False
             
             self._sniper_overridden = True
             self._log(
@@ -1793,25 +1826,27 @@ class AutomationEngine:
                 "Bench sniper stood down: the player overrode its pick.",
                 picked=self._sniper_picked_id, now=my_champ_id,
             )
-            return
+            return False
         
         # ⚡ Bolt: Fast-path priority sniper early-return optimization.
         # Instead of traversing the entire bench and evaluating every champion against a priority map,
         # we index the bench for O(1) lookups, then walk down the sorted priority list.
         # The first priority champion found on the bench is mathematically guaranteed to be the best,
         # allowing an instant early-return break without further iteration.
+        # Keys are normalised so "Kai'Sa" in the list matches the Data Dragon
+        # key "Kaisa" returned by get_champ_name (ARAM-004).
         bench_map = {}
         for champ in bench:
             cid = champ.get("championId")
             cname = self.assets.get_champ_name(cid)
-            if cname:
-                bench_map[cname] = cid
+            key = champion_match_key(cname) if cname else ""
+            if key and key not in bench_map:
+                bench_map[key] = cid
 
         my_priority_idx = 9999
-        try:
-            my_priority_idx = priority_list.index(my_champ_name)
-        except ValueError:
-            pass
+        found_idx = find_champion_index(priority_list, my_champ_name) if my_champ_name else None
+        if found_idx is not None:
+            my_priority_idx = found_idx
 
         best_bench_champ = None
         best_bench_id = 0
@@ -1823,26 +1858,35 @@ class AutomationEngine:
                 # Any further matches would be downgrades.
                 break
 
-            if target_name in bench_map:
+            target_key = champion_match_key(target_name)
+            if target_key and target_key in bench_map:
                 # Guaranteed best pick due to priority list ordering
                 best_bench_champ = target_name
-                best_bench_id = bench_map[target_name]
+                best_bench_id = bench_map[target_key]
                 best_bench_idx = i
                 break
 
         if best_bench_id != 0:
             now = time.time()
 
-            if now - self._last_priority_swap < PRIORITY_SWAP_COOLDOWN: return
+            if now - self._last_priority_swap < PRIORITY_SWAP_COOLDOWN: return False
             
             self._log(f"Sniper: Found {best_bench_champ}! Swapping...")
-            self._act("POST", f"/lol-champ-select/v1/session/bench/swap/{best_bench_id}",
-                      what=f"ARAM: swapped to {best_bench_champ} from the bench",
-                      champion_id=best_bench_id)
+            ok = self._act("POST", f"/lol-champ-select/v1/session/bench/swap/{best_bench_id}",
+                           what=f"ARAM: swapped to {best_bench_champ} from the bench",
+                           champion_id=best_bench_id)
             self._last_priority_swap = now
+            if not ok:
+                # Bench swap failed (e.g. HTTP 500 because a teammate took the
+                # champion first). Keep _sniper_picked_id unchanged so the next
+                # tick does not misinterpret our unchanged champion as a manual
+                # override and permanently stand down.
+                return False
             self._sniper_picked_id = best_bench_id
             # Reset skin flag so we re-equip for the new champion
             self._skin_equipped = False
+            return True
+        return False
 
     def leave_friend_lobby_and_cooldown(self, friend_name: Optional[str] = None) -> bool:
         """
@@ -2181,12 +2225,19 @@ class AutomationEngine:
                         if played_champ_id:
                             played_name = self.assets.get_champ_name(played_champ_id)
                             if played_name and played_name != str(played_champ_id):
-                                priority_cfg = self.config.get("priority_picker", {})
-                                plist = priority_cfg.get("list", [])
-                                played_lower = played_name.lower()
-                                already_in = any(p.lower() == played_lower for p in plist)
+                                raw_cfg = self.config.get("priority_picker", {})
+                                # Copy before writing: never mutate the live config dict/list.
+                                priority_cfg = dict(raw_cfg) if isinstance(raw_cfg, dict) else {}
+                                raw_list = priority_cfg.get("list", [])
+                                plist = list(raw_list) if isinstance(raw_list, list) else []
+                                # Case/punctuation/display-name insensitive duplicate check.
+                                already_in = find_champion_index(plist, played_name) is not None
                                 if not already_in:
-                                    plist.append(played_name)
+                                    position = str(self.config.get("auto_add_position", "bottom") or "bottom").strip().lower()
+                                    if position == "top":
+                                        plist.insert(0, played_name)
+                                    else:
+                                        plist.append(played_name)
                                     priority_cfg["list"] = plist
                                     self.config.set("priority_picker", priority_cfg)
                                     self._log(f"ARAM List: Auto-added {played_name}")
