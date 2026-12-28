@@ -4,6 +4,13 @@ Prioritized, evidence-backed backlog from the end-to-end audit of the ARAM champ
 
 ## Backlog Items
 
+### P0 — From PC error logs
+
+- [x] **ARAM-009 (P0, from PC log): Priority-grid hover lambdas crash when Tk fires them without an event**
+  - **Evidence:** `C:\Users\Malcolm\AppData\Local\LeagueLoop\logs\error.log` 2026-12-25 00:27:17 ET, two `ERROR [TK]` tracebacks: `TypeError: PriorityIconGrid._create_grid_cell.<locals>.<lambda>() missing 1 required positional argument: 'e'` (ARAM Mayhem lobby, right after a failed matchmaking search).
+  - **Root cause:** The `<Enter>`/`<Leave>` lambdas on grid icons (`_create_grid_cell`) and champ-select status badges (`_apply_cell_highlight`) required the event, and `_show_tooltip` read `event.widget`. When Tk invokes a bound command with no %-substitution, tkinter's CallWrapper passes zero args, so the callback raised (the `<ButtonPress-1>` lambdas already defaulted `e=None`).
+  - **Fix (Done 2026-12-28):** All four hover lambdas now default `e=None`; `_on_cell_enter` passes the cell as a fallback anchor and `_show_tooltip(event, name, idx, anchor=None)` positions on `event.widget` or the anchor (and no-ops if neither). Normal hover rendering is unchanged. Verified by `tests/test_aram_grid_hover_no_event.py` (fires every bound `<Enter>`/`<Leave>` Tcl command with zero args on the real grid under Xvfb; reproduced the exact logged TypeError before the fix); full suite 1525 passed, 26 subtests passed.
+
 ### P0 — Critical Functional & Race-Condition Fixes
 
 - [x] **ARAM-001 (P0): Sniper ignores failed bench swap (`_act()` returning `False`) and triggers false permanent override; `_maybe_reroll` ignores `_sniper_overridden` and same-tick swaps**
