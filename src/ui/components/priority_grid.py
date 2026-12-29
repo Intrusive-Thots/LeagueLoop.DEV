@@ -763,8 +763,8 @@ class PriorityIconGrid(ctk.CTkFrame):
             if getattr(badge, "_cs_bound_for", None) != (idx, name):
                 hb = get_color("colors.accent.gold", "#C8AA6E")
                 nb = get_color("colors.border.subtle")
-                badge.bind("<Enter>", lambda e, n=name, i=idx, c=cell, b=hb: self._on_cell_enter(e, n, i, c, b))
-                badge.bind("<Leave>", lambda e, c=cell, b=nb: self._on_cell_leave(e, c, b))
+                badge.bind("<Enter>", lambda e=None, n=name, i=idx, c=cell, b=hb: self._on_cell_enter(e, n, i, c, b))
+                badge.bind("<Leave>", lambda e=None, c=cell, b=nb: self._on_cell_leave(e, c, b))
                 badge.bind("<ButtonPress-1>", lambda e=None, i=idx, l=lbl, c=cell: self._on_drag_start(e, i, l, c))
                 badge.bind("<B1-Motion>", self._on_drag_motion)
                 badge.bind("<ButtonRelease-1>", self._on_drag_release)
@@ -800,7 +800,9 @@ class PriorityIconGrid(ctk.CTkFrame):
                 self._apply_cell_highlight(cell, lbl, idx, name)
 
     def _on_cell_enter(self, e, n, idx, c, border):
-        self._show_tooltip(e, n, idx)
+        # Tk can invoke a bound command with no event (logged 2026-12-25 on
+        # James's PC); anchor the tooltip on the cell itself in that case.
+        self._show_tooltip(e, n, idx, anchor=c)
         if not self._edit_mode and idx not in self._selected_indices and idx not in self._delete_marked:
             c.configure(border_color=border)
 
@@ -983,8 +985,8 @@ class PriorityIconGrid(ctk.CTkFrame):
         hb = ctx["hover_border"]
         nb = ctx["normal_border"]
 
-        lbl.bind("<Enter>", lambda e, n=name, idx=i, c=cell, border=hb: self._on_cell_enter(e, n, idx, c, border))
-        lbl.bind("<Leave>", lambda e, c=cell, border=nb: self._on_cell_leave(e, c, border))
+        lbl.bind("<Enter>", lambda e=None, n=name, idx=i, c=cell, border=hb: self._on_cell_enter(e, n, idx, c, border))
+        lbl.bind("<Leave>", lambda e=None, c=cell, border=nb: self._on_cell_leave(e, c, border))
         lbl.bind("<ButtonPress-1>", lambda e=None, idx=i, label=lbl, c=cell: self._on_drag_start(e, idx, label, c))
         lbl.bind("<B1-Motion>", self._on_drag_motion)
         lbl.bind("<ButtonRelease-1>", self._on_drag_release)
@@ -992,15 +994,18 @@ class PriorityIconGrid(ctk.CTkFrame):
         self._icon_widgets.append((cell, lbl, i))
 
     # ───────────── tooltip ─────────────
-    def _show_tooltip(self, event, name, idx=None):
+    def _show_tooltip(self, event, name, idx=None, anchor=None):
+        anchor_widget = getattr(event, "widget", None) or anchor
+        if anchor_widget is None:
+            return
         if self._tip:
             self._hide_tooltip()
         self._tip = tk.Toplevel(self)
         self._tip.wm_overrideredirect(True)
         self._tip.wm_attributes("-topmost", True)
         
-        x = event.widget.winfo_rootx() + ICON_SIZE
-        target_y = event.widget.winfo_rooty()
+        x = anchor_widget.winfo_rootx() + ICON_SIZE
+        target_y = anchor_widget.winfo_rooty()
         start_y = target_y + 10
         self._tip.geometry(f"+{x}+{start_y}")
         self._tip.configure(bg=get_color("colors.background.card", "#1E2328"))

@@ -4,6 +4,13 @@ Prioritized, evidence-backed backlog from the end-to-end audit of the ARAM champ
 
 ## Backlog Items
 
+### P0 — From PC error logs
+
+- [x] **ARAM-009 (P0, from PC log): Priority-grid hover lambdas crash when Tk fires them without an event**
+  - **Evidence:** `C:\Users\Malcolm\AppData\Local\LeagueLoop\logs\error.log` 2026-12-25 00:27:17 ET, two `ERROR [TK]` tracebacks: `TypeError: PriorityIconGrid._create_grid_cell.<locals>.<lambda>() missing 1 required positional argument: 'e'` (ARAM Mayhem lobby, right after a failed matchmaking search).
+  - **Root cause:** The `<Enter>`/`<Leave>` lambdas on grid icons (`_create_grid_cell`) and champ-select status badges (`_apply_cell_highlight`) required the event, and `_show_tooltip` read `event.widget`. When Tk invokes a bound command with no %-substitution, tkinter's CallWrapper passes zero args, so the callback raised (the `<ButtonPress-1>` lambdas already defaulted `e=None`).
+  - **Fix (Done 2026-12-28):** All four hover lambdas now default `e=None`; `_on_cell_enter` passes the cell as a fallback anchor and `_show_tooltip(event, name, idx, anchor=None)` positions on `event.widget` or the anchor (and no-ops if neither). Normal hover rendering is unchanged. Verified by `tests/test_aram_grid_hover_no_event.py` (fires every bound `<Enter>`/`<Leave>` Tcl command with zero args on the real grid under Xvfb; reproduced the exact logged TypeError before the fix); full suite 1525 passed, 26 subtests passed.
+
 ### P0 — Critical Functional & Race-Condition Fixes
 
 - [x] **ARAM-001 (P0): Sniper ignores failed bench swap (`_act()` returning `False`) and triggers false permanent override; `_maybe_reroll` ignores `_sniper_overridden` and same-tick swaps**
@@ -45,12 +52,14 @@ Prioritized, evidence-backed backlog from the end-to-end audit of the ARAM champ
   - **Root cause:** `preload_champion_icons` is called on every champ-select tick even when the set of champion IDs on team and bench is unchanged, repeating `check_auto_prune_disk_cache()` and lock/queue work.
   - **Fix (Done 2026-12-25):** `AutomationEngine._handle_champ_select` tracks `_cs_preloaded_champ_ids` (frozenset) for the current champ select, calls `preload_champion_icons` only with champion IDs not yet preloaded (skipping unchanged sets and subsets), and resets the tracking when leaving ChampSelect. `AssetManager.preload_champion_icons` now resolves which icons are missing from memory first and returns before `check_auto_prune_disk_cache()` and any lock/queue work when nothing needs fetching (empty, unresolvable, or already-cached requests). Verified by `ChampSelectPreloadDedupeTests` and `PreloadChampionIconsCacheTests` in `tests/test_aram_preload_dedupe.py` and full pytest suite (1511 passed, 26 subtests passed).
 
-- [ ] **ARAM-007 (P2): Align ARAM bench gating in `_handle_champ_select` with ARAM variants (ARAM Mayhem / Kiwi / ARURF)**
+- [x] **ARAM-007 (P2): Align ARAM bench gating in `_handle_champ_select` with ARAM variants (ARAM Mayhem / Kiwi / ARURF)**
   - **Files:** `src/services/automation.py` (`_handle_champ_select` L949–950), `src/ui/app_sidebar.py` (L2647)
   - **Root cause:** Backend bench gating checks `queue_id == QUEUE_ARAM` (450 only) when `has_in_progress_pick` is true, whereas `app_sidebar.py` recognizes `benchEnabled` and ARAM variant queue IDs (`450, 2400, 1010`).
+  - **Fix (Done 2026-12-28):** Added shared helper `is_aram_bench_session(session, queue_id)` in `src/core/aram_queue.py` (benchEnabled True, or queue in 450/2400/1010). `_handle_champ_select` now gates on it instead of `queue_id == QUEUE_ARAM`; `app_sidebar.py` uses the same helper for its ARAM check (logic only, no rendering changes). Verified by `IsAram`enchSessionTests` and `ChampSelect`enchGatingTests` in `tests/test_aram_eog_and_bench_gating.py`; full suite 1522 passed, 26 subtests passed.
 
-- [ ] **ARAM-008 (P1): `aram_auto_add_played` is skipped when auto-honor, skip-stats, and auto-save-replays are all off**
+- [x] **ARAM-008 (P1): `aram_auto_add_played` is skipped when auto-honor, skip-stats, and auto-save-replays are all off**
   - **Files:** `src/services/automation.py` (`_handle_end_of_game` L2141-2151, auto-add block ~L2221)
   - **Root cause:** `_handle_end_of_game` returns early with `if not auto_honor and not skip_stats and not auto_replays: return` before fetching the eog-stats-block. The `aram_auto_add_played` block lives after that return, so with Auto-Honor disabled and both skip-stats and auto-save-replays off, the played ARAM champion is never auto-added. The early return also skips the match-history DB record in that case.
   - **Evidence (offline, 2026-12-25):** driving `_handle_end_of_game("EndOfGame")` with `aram_auto_add_played=True`, `auto_add_position="top"`, played Teemo, list `["Poppy", "Rammus"]`: honor off + skip-stats on -> `["Teemo", "Poppy", "Rammus"]`; honor on + skip-stats off -> added; honor off + skip-stats off + replays off -> `["Poppy", "Rammus"]` (no eog request made).
   - **Suggested fix:** include `aram_auto_add_played` (and match recording) in the early-return condition, or move those steps ahead of it, keeping the once-per-game guard.
+  - **Fix (Done 2026-12-28):** The early return in `_handle_end_of_game` now also stays alive for `aram_auto_add_played` and match recording (db present). Auto-add has its own per-game guard (`_last_auto_added_game_id`); with honor/skip-stats/replays all off the handler marks the game handled once stats arrive (or after 3 failed attempts) so repeated EndOfGame ticks don't re-poll. Verified by `AutoAddWithAllPostGameActionsOffTests` in `tests/test_aram_eog_and_bench_gating.py`; full suite 1522 passed, 26 subtests passed.

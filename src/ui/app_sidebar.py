@@ -2643,8 +2643,8 @@ class SidebarWidget(ctk.CTkFrame):
             if not queue_id and master and hasattr(master, "automation") and master.automation:
                 queue_id = getattr(master.automation, "current_queue_id", None)
             game_mode = (session.get("gameConfig") or {}).get("gameMode", "").upper() if session else ""
-            bench_enabled = session.get("benchEnabled", False) if session else False
-            is_aram = bool(bench) or bench_enabled or (queue_id in {450, 2400, 1010}) or (game_mode in {"ARAM", "ARAM_MAYHEM", "KIWI", "ARURF"})
+            from core.aram_queue import is_aram_bench_session
+            is_aram = bool(bench) or is_aram_bench_session(session, queue_id) or (game_mode in {"ARAM", "ARAM_MAYHEM", "KIWI", "ARURF"})
 
             if is_aram and team and getattr(self, "assets", None):
                 bench_names = []

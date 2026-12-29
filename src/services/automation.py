@@ -30,6 +30,7 @@ from core.config_keys import (
     DODGE_BLACKLIST_ENABLED,
 )
 from services.replay_service import ReplaySaver
+from core.aram_queue import is_aram_bench_session
 from core.constants import (
     QUEUE_ARAM, QUEUE_ARENA, QUEUE_ARENA_16, QUEUE_ARENA_3V3,
     TICK_SLEEP_DEFAULT, TICK_SLEEP_CHAMPSELECT,
@@ -134,6 +135,7 @@ class AutomationEngine:
         self._play_again_attempts: int = 0
         self._eog_stats_attempts: int = 0
         self._last_recorded_eog_game_id: Optional[int] = None
+        self._last_auto_added_game_id: Optional[int] = None
 
         # Post-game replay download. Off until the user opts in. The saver
         # itself refuses to run while a game is in progress.
@@ -974,7 +976,7 @@ class AutomationEngine:
                 a.get("actorCellId") == local_cell_id and a.get("type") == "pick" and a.get("isInProgress")
                 for row in actions for a in row
             )
-            if has_bench and (not has_in_progress_pick or queue_id == QUEUE_ARAM):
+            if has_bench and (not has_in_progress_pick or is_aram_bench_session(session, queue_id)):
                 self._handle_bench(session, my_team, bench)
             # Anything with an action to take -- pick or ban -- goes to the
             # draft assistant, whatever the queue is.
@@ -2161,7 +2163,13 @@ class AutomationEngine:
         skip_stats = self.config.get("skip_stats_enabled", False)
         auto_replays = self.config.get(AUTO_SAVE_REPLAYS, False) is True
 
-        if not auto_honor and not skip_stats and not auto_replays:
+        auto_add = bool(self.config.get("aram_auto_add_played", False))
+        record_match = getattr(self, "db", None) is not None
+        # Only the post-game *actions* used to keep this handler alive, so with
+        # honor, skip-stats and replays all off the ARAM auto-add and the match
+        # history record never ran (ARAM-008). Bail out only when nothing at
+        # all needs the eog-stats-block.
+        if not (auto_honor or skip_stats or auto_replays or auto_add or record_match):
             return
 
         if self._honor_handled:
@@ -2217,8 +2225,9 @@ class AutomationEngine:
                     except Exception as db_err:
                         Logger.debug("AutoLoop", f"Match DB record error: {db_err}")
 
-                # Auto-add played champion to ARAM list
-                if self.config.get("aram_auto_add_played", False):
+                # Auto-add played champion to ARAM list (once per game)
+                if auto_add and getattr(self, "_last_auto_added_game_id", None) != game_id:
+                    self._last_auto_added_game_id = game_id
                     try:
                         local_player = data.get("localPlayer", {})
                         played_champ_id = local_player.get("championId", 0)
@@ -2243,6 +2252,14 @@ class AutomationEngine:
                                     self._log(f"ARAM List: Auto-added {played_name}")
                     except Exception as e:
                         Logger.debug("Auto", f"Auto-add played champion error: {e}")
+
+            # With no post-game actions enabled, the record/auto-add above is
+            # all there is to do: mark the game handled once stats arrived (or
+            # we gave up waiting) so later EndOfGame ticks don't re-poll.
+            if not (auto_honor or skip_stats or auto_replays):
+                if data or getattr(self, "_eog_stats_attempts", 0) >= 3:
+                    self._honor_handled = True
+                return
 
             # Auto-Honor handling
             if auto_honor and not self._honor_handled:
