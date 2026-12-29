@@ -126,6 +126,28 @@ def test_docking_loop_invariants():
     assert "rcWork" in text
 
 
+def test_match_windows_never_cover_the_game():
+    """MATCH-001: a live match must hide LeagueLoop instead of keeping it visible."""
+    automation = (SRC / "services" / "automation.py").read_text(encoding="utf-8")
+    main_py = (SRC / "core" / "main.py").read_text(encoding="utf-8")
+    match_window = (SRC / "services" / "match_window.py").read_text(encoding="utf-8")
+    assert "Keeping window visible" not in automation
+    assert 'wf("hide_for_match")' in automation
+    assert "hide_for_match" in main_py
+    assert "_hide_windows_for_match" in main_py
+    assert "_hidden_for_match" in main_py
+    assert "GameStart" in match_window
+    assert "InProgress" in match_window
+    assert "Reconnect" in match_window
+    # Hide/restore during a match must not activate LeagueLoop over the game.
+    hide_fn = main_py.split("def _hide_windows_for_match", 1)[1].split("def _restore_owned_windows_after_match", 1)[0]
+    restore_fn = main_py.split("def _restore_windows_after_match", 1)[1].split("def _handle_window_state", 1)[0]
+    assert "focus_force" not in hide_fn
+    assert "lift(" not in hide_fn
+    assert "focus_force" not in restore_fn
+    assert "SW_SHOWNOACTIVATE" in restore_fn
+
+
 def test_build_installer_workflow_can_publish_release():
     """REL-001: workflow_dispatch on main must be able to create a tagged GitHub Release."""
     workflow = REPO_ROOT / ".github" / "workflows" / "build-installer.yml"

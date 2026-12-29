@@ -79,6 +79,10 @@ class LeagueLoopApp(ctk.CTk, TkinterDnD.DnDWrapper):
         
         self.running = True
         self._manually_hidden = False
+        self._hidden_for_match = False
+        self._visible_before_match = True
+        self._iconic_before_match = False
+        self._match_hidden_children = []
         self._stop_event = threading.Event()
         self._drag_data = {"x": 0, "y": 0}
         self._ui_queue = queue.Queue()
@@ -206,6 +210,15 @@ class LeagueLoopApp(ctk.CTk, TkinterDnD.DnDWrapper):
 
         threading.Thread(target=self.connection_loop, daemon=True).start()
         threading.Thread(target=self.docking_loop, daemon=True).start()
+
+        # A restart mid-match must not flash the topmost sidebar over the game
+        # while the automation loop is still connecting.
+        try:
+            from services.match_window import league_game_is_running
+            if league_game_is_running():
+                self._hide_windows_for_match()
+        except Exception as exc:
+            Logger.debug("Main", "mid-match startup hide failed", exc=exc)
         
         self.after(2000, self._auto_load_default_account)
 
@@ -317,6 +330,9 @@ class LeagueLoopApp(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def show_from_tray(self):
         """Restore window from system tray or background."""
+        if getattr(self, "_hidden_for_match", False):
+            Logger.info("Main", "Match is running; keeping LeagueLoop hidden.")
+            return
         self._manually_hidden = False
         try:
             if hasattr(ctypes, "windll"):
@@ -590,6 +606,12 @@ class LeagueLoopApp(ctk.CTk, TkinterDnD.DnDWrapper):
                     time.sleep(DOCKING_IDLE_INTERVAL)
                     continue
 
+                # A live match owns the screen. Docking must not move or
+                # reveal the companion over the game window.
+                if getattr(self, "_hidden_for_match", False):
+                    time.sleep(DOCKING_IDLE_INTERVAL)
+                    continue
+
                 window = tracker.tick()
                 if not window.found or not window.visible:
                     time.sleep(DOCKING_IDLE_INTERVAL)
@@ -691,13 +713,175 @@ class LeagueLoopApp(ctk.CTk, TkinterDnD.DnDWrapper):
                 Logger.debug("Main", f"docking_loop exception: {e}")
                 time.sleep(DOCKING_IDLE_INTERVAL)
 
-    def _handle_window_state(self, state):
-        """React to automation window state changes (hide/show/orb)."""
+    def _hwnd(self):
+        if not hasattr(ctypes, "windll"):
+            return None
         try:
-            if state == "hide":
+            return ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
+        except Exception:
+            return None
+
+    def _set_topmost(self, enabled: bool) -> None:
+        try:
+            self.attributes("-topmost", bool(enabled))
+        except Exception as exc:
+            Logger.debug("Main", f"set topmost {enabled} failed", exc=exc)
+
+    def _saved_always_on_top(self) -> bool:
+        try:
+            return bool(self.config.get("always_on_top", True))
+        except Exception:
+            return True
+
+    def _window_state_name(self) -> str:
+        try:
+            return str(self.state())
+        except Exception:
+            return "normal"
+
+    def _hide_owned_windows_for_match(self) -> None:
+        hidden = []
+        mini = getattr(self, "mini_player", None)
+        if mini is not None:
+            try:
+                mini_state = mini.state() if hasattr(mini, "state") else ""
+            except Exception:
+                mini_state = ""
+            if mini_state != "withdrawn":
+                try:
+                    if hasattr(mini, "attributes"):
+                        mini.attributes("-topmost", False)
+                    if hasattr(mini, "hide"):
+                        mini.hide()
+                    elif hasattr(mini, "withdraw"):
+                        mini.withdraw()
+                    hidden.append(mini)
+                except Exception as exc:
+                    Logger.debug("Main", "hide mini player for match failed", exc=exc)
+        try:
+            children = list(self.winfo_children())
+        except Exception:
+            children = []
+        for child in children:
+            if child is mini:
+                continue
+            try:
+                viewable = bool(child.winfo_viewable()) if hasattr(child, "winfo_viewable") else False
+            except Exception:
+                viewable = False
+            if not viewable:
+                continue
+            if not hasattr(child, "withdraw"):
+                continue
+            try:
+                if hasattr(child, "attributes"):
+                    child.attributes("-topmost", False)
+                child.withdraw()
+                hidden.append(child)
+            except Exception as exc:
+                Logger.debug("Main", "hide child window for match failed", exc=exc)
+        self._match_hidden_children = hidden
+
+    def _hide_windows_for_match(self) -> None:
+        """Take every LeagueLoop window off the screen for the live match.
+
+        Hide rather than minimize: a minimized topmost tool window can still
+        flash, and restoring it later would risk activating LeagueLoop over
+        the game. No lift, no focus, no game-process access.
+        """
+        already = getattr(self, "_hidden_for_match", False)
+        if not already:
+            state = self._window_state_name()
+            self._iconic_before_match = state == "iconic"
+            self._visible_before_match = (
+                not getattr(self, "_manually_hidden", False)
+                and state not in ("withdrawn", "iconic")
+            )
+        self._hidden_for_match = True
+        self._set_topmost(False)
+        previously_hidden = list(getattr(self, "_match_hidden_children", []) or [])
+        self._hide_owned_windows_for_match()
+        if already:
+            # A later in-match tick must not drop windows hidden on the first
+            # pass; those children are already withdrawn and would look closed.
+            merged = previously_hidden[:]
+            for child in getattr(self, "_match_hidden_children", []) or []:
+                if child not in merged:
+                    merged.append(child)
+            self._match_hidden_children = merged
+        hwnd = self._hwnd()
+        if hwnd:
+            try:
+                SW_HIDE = 0
+                ctypes.windll.user32.ShowWindow(hwnd, SW_HIDE)
+            except Exception as exc:
+                Logger.debug("Main", "SW_HIDE for match failed", exc=exc)
+        try:
+            self.withdraw()
+        except Exception as exc:
+            Logger.debug("Main", "withdraw for match failed", exc=exc)
+
+    def _restore_owned_windows_after_match(self) -> None:
+        for child in list(getattr(self, "_match_hidden_children", []) or []):
+            try:
+                if hasattr(child, "deiconify"):
+                    child.deiconify()
+                if hasattr(child, "attributes"):
+                    child.attributes("-topmost", True)
+            except Exception as exc:
+                Logger.debug("Main", "restore child window after match failed", exc=exc)
+        self._match_hidden_children = []
+
+    def _restore_windows_after_match(self, quiet: bool = False) -> None:
+        """Return the sidebar beside the client after the match.
+
+        Never activates LeagueLoop: the client is coming back and must keep
+        focus. A window the user hid or minimized stays that way.
+        """
+        self._hidden_for_match = False
+        if getattr(self, "_manually_hidden", False) or not getattr(self, "_visible_before_match", True):
+            self._set_topmost(False)
+            if getattr(self, "_iconic_before_match", False) and not getattr(self, "_manually_hidden", False):
+                try:
+                    self.deiconify()
+                    self.state("iconic")
+                except Exception as exc:
+                    Logger.debug("Main", "restore iconic after match failed", exc=exc)
+            self._restore_owned_windows_after_match()
+            return
+
+        hwnd = self._hwnd()
+        if hwnd:
+            try:
+                SW_SHOWNOACTIVATE = 4
+                ctypes.windll.user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+            except Exception as exc:
+                Logger.debug("Main", "SW_SHOWNOACTIVATE after match failed", exc=exc)
+        try:
+            self.deiconify()
+        except Exception as exc:
+            Logger.debug("Main", "deiconify after match failed", exc=exc)
+        self._set_topmost(self._saved_always_on_top())
+        self._restore_owned_windows_after_match()
+        self._force_dock_update = True
+        if quiet:
+            Logger.info("SYS", "Match ended. Restored LeagueLoop without taking focus.")
+        else:
+            Logger.info("SYS", "Match ended. Restored LeagueLoop beside the client.")
+
+    def _handle_window_state(self, state):
+        """React to automation window state changes (hide/show/orb/match)."""
+        try:
+            if state in ("hide_for_match", "minimize"):
+                self._hide_windows_for_match()
+            elif state == "restore":
+                self._restore_windows_after_match(quiet=False)
+            elif state == "restore_quiet":
+                self._restore_windows_after_match(quiet=True)
+            elif state == "hide":
                 self.withdraw()
             elif state == "show":
-                if getattr(self, "_manually_hidden", False):
+                if getattr(self, "_manually_hidden", False) or getattr(self, "_hidden_for_match", False):
                     return
                 self.deiconify()
                 self.lift()

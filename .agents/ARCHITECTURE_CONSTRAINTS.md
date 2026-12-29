@@ -101,6 +101,13 @@ Violating these rules WILL cause bugs that have already been fixed to recur.
 - **Files affected**: `champions_page.py`, `friends_page.py`
 - **Regression test**: `test_regression_guards.py::TestBatchRendering`
 
+### MATCH-001: Never cover a running League match
+- **NEVER** leave the LeagueLoop sidebar, mini player, or other tool windows visible or topmost while a match is loading or in progress
+- **ALWAYS** hide those windows for `GameStart`, `InProgress`, `Reconnect`, and `Spectating`, including mid-game startup, and restore the saved `always_on_top` setting only after the match
+- The companion is topmost for the League Client. Keeping it visible on `InProgress` covers the loading screen and the game. Hiding must not activate LeagueLoop or touch the game process
+- **Files affected**: `automation.py`, `main.py`, `match_window.py`
+- **Regression test**: `test_regression_guards.py::test_match_windows_never_cover_the_game`
+
 ### REL-001: Installer workflow must be able to publish a GitHub Release
 - **NEVER** omit `permissions: contents: write`, a release `tag_name`, or a Node 24-compatible `softprops/action-gh-release` pin
 - **ALWAYS** set `tag_name` (and `target_commitish` for `workflow_dispatch` on `main`) so a manual `create_release: 'true'` run can create `v<version>` and upload `LeagueLoop_Installer.exe`
