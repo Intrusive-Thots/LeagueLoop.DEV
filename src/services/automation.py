@@ -1809,6 +1809,16 @@ class AutomationEngine:
 
         me = self._get_local_player(session)
         my_champ_id = me.get("championId", 0) if me else 0
+        # ARAM-010: ARAM Mayhem opens champ select with a pick action in
+        # progress and championId 0 until you hold a champion (card phase), but
+        # the bench is already visible. A bench swap in that window returns
+        # 204 and does nothing, so the sniper fired the same swap every tick
+        # (Lucian x5, Aurelion Sol x5 in the 2026-12-29 PC log), then a
+        # champion arrived, looked like a manual override, and the
+        # sniper stood down without ever getting the priority pick. Wait for
+        # a real champion before acting.
+        if not my_champ_id or my_champ_id <= 0:
+            return False
         my_champ_name = self.assets.get_champ_name(my_champ_id) if my_champ_id else ""
 
         # Did the user move off what we picked? Then they have overruled us.
