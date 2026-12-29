@@ -20,6 +20,7 @@ from services.draft.priority_engine import PriorityEngine
 from services.champion_names import champion_match_key, find_champion_index
 from services import friend_presence
 from services.draft.timer import phase_time_left_ms
+from services.match_window import is_match_window_phase
 from utils.logger import Logger  # type: ignore
 from core.config_keys import (
     AUTO_HONOR_ENABLED,
@@ -311,13 +312,14 @@ class AutomationEngine:
                     wf = self.window_func
                     if inferred_phase != self.last_phase:
                         if inferred_phase == "InProgress":
-                            # Prevent auto-hiding during a game
-                            Logger.info("AutoLoop", "Game detected (process). Keeping window visible.")
+                            Logger.info("AutoLoop", "Game detected (process). Hiding windows so they cannot cover the match.")
+                            if wf is not None:
+                                wf("hide_for_match")
                             try:
                                 self.lcu.set_in_game_mode(True)
                             except Exception as exc:
                                 Logger.debug("Automation", "_loop suppressed an error", exc=exc)
-                        elif self.last_phase == "InProgress":
+                        elif is_match_window_phase(self.last_phase) or self.last_phase == "InProgress":
                             try:
                                 self.lcu.set_in_game_mode(False)
                             except Exception as exc:
@@ -428,28 +430,33 @@ class AutomationEngine:
         if qf is not None:
             qf(phase, search_state)
 
-        # Auto-minimize/restore based on InProgress state
+        # Keep LeagueLoop off the game window for the whole match, including
+        # the loading screen, reconnects, and a start mid-game. always_on_top
+        # is restored afterwards from the saved setting.
         wf = self.window_func
-        is_first = getattr(self, "_is_first_tick", True)
-        if phase != self.last_phase:
+        in_match = is_match_window_phase(phase)
+        was_in_match = is_match_window_phase(self.last_phase)
+        if in_match:
+            if not was_in_match:
+                Logger.info("AutoLoop", f"Game phase transition to {phase}. Hiding windows so they cannot cover the match.")
+            if wf is not None:
+                wf("hide_for_match")
             if phase == "InProgress":
-                # Prevent auto-hiding during a game
-                Logger.info("AutoLoop", "Game phase transition to InProgress. Keeping window visible.")
                 try:
                     self.lcu.set_in_game_mode(True)
                 except Exception as e:
                     Logger.debug("AutoLoop", f"set_in_game_mode(True) failed: {e}")
-            elif self.last_phase == "InProgress" and phase in ["EndOfGame", "Lobby", "None", "PreEndOfGame", "WaitingForStats"]:
-                try:
-                    self.lcu.set_in_game_mode(False)
-                except Exception as e:
-                    Logger.debug("AutoLoop", f"set_in_game_mode(False) failed: {e}")
-                if wf is not None:
-                    if self.config.get("stealth_mode", False):
-                        wf("restore_quiet")
-                    else:
-                        wf("restore")
-                self._game_pid = None
+        elif was_in_match and phase in ["EndOfGame", "Lobby", "None", "PreEndOfGame", "WaitingForStats"]:
+            try:
+                self.lcu.set_in_game_mode(False)
+            except Exception as e:
+                Logger.debug("AutoLoop", f"set_in_game_mode(False) failed: {e}")
+            if wf is not None:
+                if self.config.get("stealth_mode", False):
+                    wf("restore_quiet")
+                else:
+                    wf("restore")
+            self._game_pid = None
 
         # Keep in-game flag consistent even if we entered via process inference
         try:

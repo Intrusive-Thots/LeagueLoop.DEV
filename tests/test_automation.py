@@ -194,7 +194,7 @@ class TestAutomationEngineWindowState(unittest.TestCase):
         engine.window_func.assert_called_with("restore_quiet")
 
     def test_inprogress_always_minimizes(self):
-        """Regardless of stealth mode, entering InProgress does not auto-minimize."""
+        """Entering InProgress hides LeagueLoop so it cannot cover the game."""
         for stealth in (True, False):
             engine = self._make_engine(stealth=stealth)
             engine.last_phase = "ChampSelect"
@@ -210,7 +210,7 @@ class TestAutomationEngineWindowState(unittest.TestCase):
 
             engine._tick()
 
-            engine.window_func.assert_not_called()
+            engine.window_func.assert_called_with("hide_for_match")
 
 
 class TestAutomationEnginePrioritySniper(unittest.TestCase):
