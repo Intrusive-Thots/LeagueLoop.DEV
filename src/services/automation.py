@@ -1644,13 +1644,46 @@ class AutomationEngine:
             # champion *names* while the UI stores ids. Auto Pick could not
             # pick anything, and the recommendation shown on screen was
             # produced by completely different code from the one acting.
+            # ARAM-011: in subset-pick modes (ARAM Mayhem's "Pick Your
+            # Champion" cards) only the offered champions can be picked. The
+            # LCU answers 204 to a PATCH for any other champion and then
+            # ignores it, so picking straight off the priority list "locked
+            # in" Karthus while the draft ended on whatever card was left.
+            offered = self._subset_pick_ids(session)
             try:
-                decision = self.draft_engine.evaluate_pick(session)
+                if offered is None:
+                    decision = self.draft_engine.evaluate_pick(session)
+                else:
+                    ranked = [
+                        cid for cid in self.draft_engine.pick_priorities_for(session)
+                        if cid in offered
+                    ]
+                    # An empty custom list would fall back to the full list,
+                    # which is exactly the ignored pick this guards against.
+                    decision = (
+                        self.draft_engine.evaluate_pick(session, custom_priorities=ranked)
+                        if ranked else None
+                    )
             except Exception as exc:
                 self._log(f"Draft: could not choose a champion ({exc})")
                 decision = None
 
-            if decision is None:
+            if decision is None and offered is not None:
+                if not self._warned_empty_picks:
+                    self._warned_empty_picks = True
+                    if offered:
+                        names = ", ".join(
+                            self.assets.get_champ_name(cid) or str(cid) for cid in sorted(offered)
+                        )
+                        self._log(
+                            f"Draft: none of the offered champions ({names}) is on your list, "
+                            "so the pick is yours."
+                        )
+                    else:
+                        self._log(
+                            "Draft: could not read the offered champions, so the pick is yours."
+                        )
+            elif decision is None:
                 if not self._warned_empty_picks:
                     self._warned_empty_picks = True
                     # `evaluate_pick` returns None both for "your list is
@@ -1708,6 +1741,42 @@ class AutomationEngine:
                                       role=assigned or "unassigned"):
                                 self._note_locked(action_id)
                             self._last_draft_action_time = now
+
+    def _subset_pick_ids(self, session):
+        """The champions you may pick when the mode offers a subset, else None.
+
+        ARAM Mayhem (and other modes with `allowSubsetChampionPicks`) deal
+        each player a few champion cards; the offered ids live at
+        `/lol-lobby-team-builder/champ-select/v1/subset-champion-list`, not in
+        the session. Returns None for normal drafts, and an empty frozenset
+        when the subset could not be read, so callers never fall back to
+        picking a champion the client will silently ignore.
+        """
+        if not (session or {}).get("allowSubsetChampionPicks"):
+            return None
+        try:
+            res = self.lcu.request(
+                "GET", "/lol-lobby-team-builder/champ-select/v1/subset-champion-list",
+                silent=True,
+            )
+        except Exception:
+            return frozenset()
+        if res is None or getattr(res, "status_code", 0) != 200:
+            return frozenset()
+        try:
+            raw = res.json()
+        except Exception:
+            return frozenset()
+        ids = set()
+        for item in raw if isinstance(raw, list) else ():
+            cid = item.get("championId", 0) if isinstance(item, dict) else item
+            try:
+                cid = int(cid or 0)
+            except (TypeError, ValueError):
+                continue
+            if cid > 0:
+                ids.add(cid)
+        return frozenset(ids)
 
     def _aram_priority_names(self):
         """
