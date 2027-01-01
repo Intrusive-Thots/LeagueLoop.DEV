@@ -93,6 +93,7 @@ class AutomationEngine:
         self._last_disconnect_log: float = 0.0
         self._requeue_handled: bool = False
         self._skin_equipped: bool = False
+        self._skin_equipped_champ_id: int = 0
         self._last_priority_swap: float = 0.0
         #: The champion the bench sniper last swapped us to, this champ select.
         #: 0 when it has not acted yet.
@@ -890,6 +891,7 @@ class AutomationEngine:
 
             self.setup_done = False
             self._skin_equipped = False
+            self._skin_equipped_champ_id = 0
             self._runes_equipped = False  # Item #167: Reset so runes re-equip next game
             self._chat_warden_warned = False  # Item #166: Reset so toxicity is re-checked next game
             self._bravery_pick_id = 0
@@ -919,7 +921,11 @@ class AutomationEngine:
         my_champ_id = me.get("championId", 0) if me else 0
         if my_champ_id != 0 and my_champ_id != getattr(self, "_last_champ_id", 0):
             self._last_champ_id = my_champ_id
-            self._skin_equipped = False
+            # ARAM-013: a skin equipped from the hover/pick intent already
+            # belongs to this champion; when championId then fills in (0 ->
+            # same id) the old reset equipped a second random skin.
+            if my_champ_id != getattr(self, "_skin_equipped_champ_id", 0):
+                self._skin_equipped = False
             self._runes_equipped = False
 
         # 2.2 Blacklist Dodging
@@ -991,6 +997,16 @@ class AutomationEngine:
 
         # Auto-equip a non-default skin
         if self.config.get("auto_random_skin", True) and not self._skin_equipped:
+            # ARAM-012: right after a bench swap this session still shows the
+            # champion we swapped away from. Equipping from it chose a skin of
+            # the old champion, and that PATCH put the player back on it (PC
+            # log 2026-12-31: swapped to LeeSin, equipped Dragonslayer Trundle,
+            # 2 s later back on Trundle, sniper stood down). Wait for a session
+            # that shows the swapped-in champion.
+            pending = getattr(self, "_sniper_picked_id", 0)
+            if (pending and not getattr(self, "_sniper_overridden", False)
+                    and my_champ_id != pending):
+                return
             self._equip_random_skin(session)
 
     def _handle_bench(self, session, my_team, bench):
@@ -1068,6 +1084,23 @@ class AutomationEngine:
 
             base_skin_id = champ_id * 1000
 
+            # ARAM-012: the carousel can lag a bench swap and still list the
+            # previous champion's skins. Selecting one of those swaps you back,
+            # so only ever choose a skin that belongs to this champion.
+            def _belongs(s):
+                owner = s.get("championId")
+                if isinstance(owner, int) and owner > 0:
+                    return owner == champ_id
+                sid = s.get("id", 0)
+                return isinstance(sid, int) and sid // 1000 == champ_id
+
+            own_skins = [s for s in skins if isinstance(s, dict) and _belongs(s)]
+            if not own_skins:
+                Logger.debug("Auto", f"Skin carousel does not show champ {champ_id} yet "
+                             f"({len(skins)} entries); retrying next tick")
+                return
+            skins = own_skins
+
             # Filter to owned/available non-default skins for this champion.
             def _is_selectable(s):
                 if s.get("isBase", False):
@@ -1140,6 +1173,7 @@ class AutomationEngine:
             if success:
                 self._log(f"Equipped: {skin_name}")
                 self._skin_equipped = True
+                self._skin_equipped_champ_id = champ_id
                 Logger.info("Auto", f"Equipped skin '{skin_name}' ({skin_id}) for champ {champ_id}")
             else:
                 Logger.debug("Auto", f"Skin PATCH failed for '{skin_name}' ({skin_id}) via all LCU endpoints")

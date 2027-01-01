@@ -1,7 +1,7 @@
 import tkinter as tk
 from ui.components.glyphs import ctk_glyph
 import customtkinter as ctk  # type: ignore
-import keyboard  # type: ignore
+from utils.optional_keyboard import keyboard, KEYBOARD_AVAILABLE, warn_unavailable_once  # type: ignore
 
 from ui.ui_shared import CTkTooltip  # type: ignore
 from ui.components.factory import get_color, get_font  # type: ignore
@@ -85,6 +85,12 @@ class HotkeyRecorder(ctk.CTkButton):
             self._start_recording()
 
     def _start_recording(self):
+        if not KEYBOARD_AVAILABLE:
+            # Nothing would ever reach _on_key_press; don't sit on 'Listening...'.
+            warn_unavailable_once()
+            if hasattr(self, "_tooltip"):
+                self._tooltip.configure(text="Hotkeys need the 'keyboard' package (pip install -r requirements.txt)")
+            return
         if HotkeyRecorder._active_recorder and HotkeyRecorder._active_recorder is not self:
             HotkeyRecorder._active_recorder._stop_recording()
         HotkeyRecorder._active_recorder = self

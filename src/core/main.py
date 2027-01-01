@@ -18,7 +18,7 @@ import subprocess
 import tkinter as tk
 
 import customtkinter as ctk  # type: ignore
-import keyboard  # type: ignore
+from utils.optional_keyboard import keyboard, KEYBOARD_AVAILABLE, warn_unavailable_once  # type: ignore
 
 from typing import Optional, TYPE_CHECKING
 
@@ -406,6 +406,9 @@ class LeagueLoopApp(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _bind_hotkeys(self):
         """Register global hotkeys from config."""
+        if not KEYBOARD_AVAILABLE:
+            warn_unavailable_once()
+            return
         try:
             keyboard.unhook_all_hotkeys()
         except Exception as exc:
