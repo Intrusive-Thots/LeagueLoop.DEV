@@ -99,6 +99,7 @@ class AutomationEngine:
         #: 0 when it has not acted yet.
         self._sniper_picked_id: int = 0
         self._sniper_swap_acquired: bool = False
+        self._warned_mayhem_card_pick: bool = False
         #: True once the user has changed champion after the sniper acted. The
         #: sniper then leaves them alone for the rest of the draft.
         self._sniper_overridden: bool = False
@@ -903,6 +904,7 @@ class AutomationEngine:
             self._sniper_picked_id = 0
             self._sniper_swap_acquired = False
             self._sniper_overridden = False
+            self._warned_mayhem_card_pick = False
             self._hovered_actions.clear()
             self._locked_actions.clear()
             sf = self.stats_func
@@ -1646,6 +1648,22 @@ class AutomationEngine:
                 break
 
         elif action_type == "pick":
+            # ARAM-015: in ARAM Mayhem the pick action is the "Pick Your
+            # Champion" card. With the ARAM Picker on, locking a card the
+            # moment champ select opens took a dealt champion instead of
+            # waiting for the priority pick, and the bench sniper's later swap
+            # to a priority champion did not stick (PC log 2027-01-01: locked
+            # Twitch, swapped to Draven, back on Twitch 2 s later, sniper
+            # stood down). Leave the card alone and let the bench sniper pick
+            # by priority once you hold a champion.
+            if self._mayhem_card_pick_left_to_sniper(session):
+                if not self._warned_mayhem_card_pick:
+                    self._warned_mayhem_card_pick = True
+                    self._log(
+                        "ARAM: ARAM Picker is on, so the Mayhem card pick is left "
+                        "alone and the bench decides by your priority list."
+                    )
+                return
             from itertools import chain
             enemy_team = session.get("theirTeam", [])
             # Exclude my own cell: the champion I am currently hovering is not
@@ -1775,6 +1793,27 @@ class AutomationEngine:
                                       role=assigned or "unassigned"):
                                 self._note_locked(action_id)
                             self._last_draft_action_time = now
+
+    def _mayhem_card_pick_left_to_sniper(self, session) -> bool:
+        """True when the ARAM Picker, not the Mayhem card pick, should choose."""
+        session = session or {}
+        priority_cfg = self.config.get("priority_picker", {}) or {}
+        if not isinstance(priority_cfg, dict) or not bool(priority_cfg.get("enabled", False)):
+            return False
+        if not self._aram_priority_names():
+            return False
+        if session.get("allowSubsetChampionPicks") is True:
+            return True
+        queue_id = (
+            session.get("queueId")
+            or (session.get("gameConfig") or {}).get("queueId")
+            or getattr(self, "current_queue_id", None)
+        )
+        try:
+            from core.aram_queue import QUEUE_ARAM_MAYHEM
+            return int(queue_id) == QUEUE_ARAM_MAYHEM
+        except (TypeError, ValueError):
+            return False
 
     def _subset_pick_ids(self, session):
         """The champions you may pick when the mode offers a subset, else None.
