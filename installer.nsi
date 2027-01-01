@@ -1,7 +1,7 @@
 ; LeagueLoop Installer — NSIS Script (Cross-Platform Alternative)
 ; Install location and metadata
 !define APP_NAME "LeagueLoop"
-!define APP_VERSION "2-12-365-2028"
+!define APP_VERSION "2-01-001-1306"
 !define APP_PUBLISHER "Malcolm"
 !define APP_URL "https://github.com/Intrusive-Thots/LeagueLoop-Installer"
 
